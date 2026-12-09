@@ -1,0 +1,14 @@
+{
+  "name": "vt-holidays-client",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-09",
+  "vars": {
+    "API_ORIGIN": "https://vt-holidays-server.onrender.com",
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/v1/*"],
+  },
+}

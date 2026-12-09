@@ -11,6 +11,7 @@ export type Field = {
     | "email"
     | "select"
     | "roles"
+    | "vendor-grants"
     | "record"
     | "textarea";
   optional?: boolean;
@@ -88,6 +89,49 @@ const linked = (role: Role, optional = false): Field => ({
   adminOnly: optional,
 });
 export const catalog: Record<Resource, Module> = {
+  customers: {
+    title: "Company Master",
+    singular: "Customer",
+    description:
+      "Add company sites and grant vendors access so their drivers can select them when starting trips.",
+    primary: "companyName",
+    code: "customerCode",
+    sections: [
+      {
+        title: "Company information",
+        fields: [
+          { key: "companyName", label: "Company name" },
+          { key: "branchName", label: "Site or branch name", optional: true },
+          {
+            key: "address",
+            label: "Site location / address",
+            type: "textarea",
+          },
+          { key: "city", label: "City" },
+          { key: "state", label: "State" },
+          { key: "pincode", label: "PIN code", format: /^\d{6}$/ },
+        ],
+      },
+      {
+        title: "Contact and operations",
+        fields: [
+          { key: "contactPerson", label: "Contact person", optional: true },
+          {
+            key: "contactNumber",
+            label: "Contact person number",
+            format: phone,
+            optional: true,
+          },
+          { key: "email", label: "Email", type: "email", optional: true },
+          {
+            key: "vendorIds",
+            label: "Authorized vendors",
+            type: "vendor-grants",
+          },
+        ],
+      },
+    ],
+  },
   managers: {
     title: "Managers",
     singular: "Manager",
@@ -390,6 +434,8 @@ export const passwordRule = z
     "Use at least 12 characters and at most 72 UTF-8 bytes.",
   );
 export function fieldSchema(field: Field) {
+  if (field.type === "vendor-grants")
+    return z.array(z.string().regex(id)).max(500);
   if (field.type === "roles")
     return z
       .array(z.enum(allRoles))

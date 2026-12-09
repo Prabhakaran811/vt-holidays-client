@@ -153,7 +153,11 @@ describe("access and workspace navigation", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
     expect(
-      await screen.findByRole("heading", { name: /^Dashboard$/ }, { timeout: 12000 }),
+      await screen.findByRole(
+        "heading",
+        { name: /^Dashboard$/ },
+        { timeout: 12000 },
+      ),
     ).toBeTruthy();
   }, 15000);
 
@@ -210,6 +214,46 @@ describe("access and workspace navigation", () => {
 });
 
 describe("fleet pages and API", () => {
+  it("opens the administrator customer editor", async () => {
+    app("/customers", administrator);
+    expect(
+      await screen.findByRole("heading", { name: "Company Master" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New customer" }));
+    expect(await screen.findByLabelText("Company name")).toBeTruthy();
+    expect(screen.getByLabelText(/Site location \/ address/)).toBeTruthy();
+    expect(screen.getByLabelText(/Contact person number/)).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "Add an authorized vendor" }),
+    ).toBeTruthy();
+  });
+
+  it("uses own-trip endpoints in the driver workspace", async () => {
+    const onlyDriver: Account = {
+      ...administrator,
+      role: "DRIVER",
+      roles: ["DRIVER"],
+      profiles: {
+        managerId: null,
+        vendorId: null,
+        driverId: "507f1f77bcf86cd799439013",
+      },
+    };
+    app("/trips", onlyDriver);
+    expect(
+      await screen.findByRole("heading", { name: "Trip Management" }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([req]) => path(req).endsWith("/trips/me")),
+      ).toBe(true),
+    );
+    expect(
+      fetchMock.mock.calls.some(([req]) =>
+        path(req).endsWith("/trips/conflicts"),
+      ),
+    ).toBe(false);
+  });
   it.each([
     ["managers", "Managers", "New manager"],
     ["vendors", "Vendors", "New vendor"],

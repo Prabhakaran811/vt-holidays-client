@@ -10,6 +10,7 @@ import { session, type Session } from "./session";
 import type {
   Account,
   Assignment,
+  DigitalTrip,
   Driver,
   Failure,
   FleetRecord,
@@ -21,6 +22,7 @@ import type {
   Success,
   Summary,
   Tokens,
+  TripConflict,
 } from "./types";
 
 const apiBaseUrl = new URL(
@@ -105,6 +107,38 @@ export const api = createApi({
   reducerPath: "transportApi",
   tagTypes: ["Fleet", "Identity"],
   endpoints: (build) => ({
+    tripConflicts: build.query<Page<TripConflict>, Params>({
+      query: (params) => ({ url: "/trips/conflicts", params }),
+      transformResponse: data<Page<TripConflict>>,
+      providesTags: ["Fleet"],
+    }),
+    digitalTrips: build.query<
+      Page<DigitalTrip>,
+      { params: Params; own: boolean }
+    >({
+      query: ({ params, own }) => ({
+        url: own ? "/trips/me" : "/trips",
+        params,
+      }),
+      transformResponse: data<Page<DigitalTrip>>,
+      providesTags: ["Fleet"],
+    }),
+    digitalTrip: build.query<DigitalTrip, string>({
+      query: (id) => "/trips/" + id,
+      transformResponse: data<DigitalTrip>,
+      providesTags: ["Fleet"],
+    }),
+    digitalTripSummary: build.query<
+      { totalTrips: number; totalKm: number },
+      { params: Params; own: boolean }
+    >({
+      query: ({ params, own }) => ({
+        url: own ? "/trips/me/summary" : "/trips/summary",
+        params,
+      }),
+      transformResponse: data<{ totalTrips: number; totalKm: number }>,
+      providesTags: ["Fleet"],
+    }),
     restore: build.mutation<void, void>({
       async queryFn(_arg, context) {
         const renewal = await refresh(context);

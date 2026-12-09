@@ -40,6 +40,8 @@ const menu = [
   { path: "/", name: "Dashboard", icon: LayoutDashboard },
   { path: "/managers", name: "Managers", icon: Shield },
   { path: "/vendors", name: "Vendors", icon: Building2 },
+  { path: "/customers", name: "Company Master", icon: Building2 },
+  { path: "/trips", name: "Trip Management", icon: ClipboardList },
   { path: "/drivers", name: "Drivers", icon: Users },
   { path: "/vehicles", name: "Vehicles", icon: CarFront },
   {
@@ -55,9 +57,9 @@ export function navigation(account: Account, workspace: Workspace | undefined) {
   return menu.filter(({ path }) => {
     if (path === "/" || path === "/profile" || path === "/settings")
       return true;
-    if (workspace === "driver") return path === "/drivers";
+    if (workspace === "driver") return path === "/drivers" || path === "/trips";
     if (!workspace) return false;
-    if (path === "/users")
+    if (path === "/users" || path === "/customers")
       return workspace === "management" && isAdmin(account);
     if (path === "/managers") return workspace === "management";
     return true;

@@ -42,6 +42,7 @@ const WorkspaceSettings = lazy(() =>
 );
 
 const resources: Resource[] = [
+  "customers",
   "managers",
   "vendors",
   "drivers",
@@ -49,6 +50,11 @@ const resources: Resource[] = [
   "vehicle-assignments",
   "users",
 ];
+const DigitalTrips = lazy(() =>
+  import("./features/trips/DigitalTrips").then((module) => ({
+    default: module.DigitalTrips,
+  })),
+);
 function ModuleList({ resource }: { resource: Resource }) {
   const { workspace, account } = useWorkspace();
   if (workspace === "driver" && resource === "drivers")
@@ -129,6 +135,14 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route index element={<Dashboard />} />
+              <Route
+                path="/trips"
+                element={
+                  <PermissionGuard resource="trips">
+                    <DigitalTrips />
+                  </PermissionGuard>
+                }
+              />
               {resources.map((resource) => (
                 <Route key={resource} path={resource}>
                   <Route

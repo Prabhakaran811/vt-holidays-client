@@ -11,6 +11,19 @@ npm run dev
 
 Open http://localhost:5173. Start the existing backend separately. Set VITE_API_BASE_URL to its complete /api/v1 URL. The example uses http://localhost:5000/api/v1. Configure the backend allowlist for the exact frontend origin. In production, serve web and API on the same HTTPS site for the SameSite refresh cookie. A same-origin deployment can use /api/v1. Configure the static host to return index.html for client routes. Frontend environment variables are public configuration and must contain no credentials.
 
+## Cloudflare Workers with the Render backend
+
+Build from the web directory with `VITE_API_BASE_URL=/api/v1` and deploy using
+`web/wrangler.jsonc` as the Worker configuration. The Worker serves the SPA
+and proxies `/api/v1/*` to the Render origin configured in that file. This
+keeps browser API calls and the refresh cookie on the same host. In the Render
+service environment, set `NODE_ENV=production` and add
+`https://vt-holidays-client.veyon.workers.dev` to the comma-separated
+`CORS_ORIGINS` value without a trailing slash.
+
+Before signing in, check `/api/v1/health` on the Worker URL for JSON. A
+refresh request from the app with no session should return 401 JSON.
+
 ## Commands
 
 | Command           | Purpose                                                    |

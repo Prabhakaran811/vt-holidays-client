@@ -111,7 +111,67 @@ export type Summary = {
   assignedVehicles: number;
   maintenanceVehicles: number;
 };
+export type Customer = Entity & {
+  customerCode: string;
+  companyName: string;
+  branchName?: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  contactPerson?: string;
+  contactNumber?: string;
+  email?: string;
+  vendorIds: string[];
+};
+export type DigitalTrip = {
+  id: string;
+  tripId: string;
+  driverId: string;
+  customerId: string;
+  vehicleId: string;
+  vendorId: string;
+  driverNameSnapshot: string;
+  customerNameSnapshot: string;
+  vehicleNumberSnapshot: string;
+  status: "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+  tripType?: string;
+  startTime: string;
+  endTime?: string;
+  startKm: number;
+  endKm?: number;
+  totalKm?: number;
+  durationSeconds?: number;
+  startAddress?: string;
+  endAddress?: string;
+  startLocation?: { latitude: number; longitude: number };
+  endLocation?: { latitude: number; longitude: number };
+  startRemarks?: string;
+  remarks?: string;
+};
+type CapturedTripEvent = {
+  time: string;
+  km: number;
+  location: {
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+    capturedAt: string;
+    address?: string;
+  };
+};
+export type TripConflict = {
+  id: string;
+  clientTripId: string;
+  stage: string;
+  reasonCode: string;
+  createdAt: string;
+  serverTripId?: string;
+  start?: CapturedTripEvent;
+  end?: CapturedTripEvent;
+};
 export type Resources = {
+  customers: Customer;
   managers: Manager;
   vendors: Vendor;
   drivers: Driver;

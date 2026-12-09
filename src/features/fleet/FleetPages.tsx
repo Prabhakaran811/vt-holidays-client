@@ -903,6 +903,28 @@ export function RecordDetails({
         description={valueText(record, config.code)}
         action={
           <Stack direction="row" gap={1} alignItems="center">
+            {((resource === "drivers" && workspace !== "driver") ||
+              resource === "vehicles" ||
+              resource === "customers") && (
+              <Button
+                component={Link}
+                to={
+                  "/trips?" +
+                  (
+                    {
+                      drivers: "driverId",
+                      vehicles: "vehicleId",
+                      customers: "customerId",
+                    } as Record<string, string>
+                  )[resource] +
+                  "=" +
+                  record.id
+                }
+                size="small"
+              >
+                Trip history
+              </Button>
+            )}
             <StatusChip
               value={
                 resource === "vehicles"

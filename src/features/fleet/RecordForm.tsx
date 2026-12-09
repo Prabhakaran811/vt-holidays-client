@@ -158,6 +158,20 @@ export function SearchableSelect({
   );
 }
 
+function GrantChip({ id, remove }: { id: string; remove: () => void }) {
+  const vendor = api.useRecordQuery({
+    resource: "vendors",
+    path: "/vendors/" + id,
+  });
+  return (
+    <Chip
+      label={
+        vendor.currentData ? recordLabel("vendors", vendor.currentData) : id
+      }
+      onDelete={remove}
+    />
+  );
+}
 type Values = Record<string, string | string[]>;
 function changedFields(
   fields: Field[],
@@ -276,7 +290,7 @@ export function RecordForm({
           : existing
         : typeof existing === "number"
           ? String(existing)
-          : field.type === "roles"
+          : field.type === "roles" || field.type === "vendor-grants"
             ? []
             : (field.initial ?? "");
   }
@@ -457,6 +471,46 @@ export function RecordForm({
                                   }
                                 }}
                               />
+                            );
+                          }
+                          if (spec.type === "vendor-grants") {
+                            const selected = Array.isArray(field.value)
+                              ? field.value
+                              : [];
+                            return (
+                              <div className="form-wide">
+                                <SearchableSelect
+                                  label="Add an authorized vendor"
+                                  resource="vendors"
+                                  value=""
+                                  disabled={disabled}
+                                  error={error}
+                                  onChange={(id) => {
+                                    if (id && !selected.includes(id))
+                                      field.onChange([...selected, id]);
+                                  }}
+                                />
+                                <Stack
+                                  direction="row"
+                                  gap={1}
+                                  flexWrap="wrap"
+                                  sx={{ mt: 1 }}
+                                >
+                                  {selected.map((id) => (
+                                    <GrantChip
+                                      key={id}
+                                      id={id}
+                                      remove={() =>
+                                        field.onChange(
+                                          selected.filter(
+                                            (value) => value !== id,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  ))}
+                                </Stack>
+                              </div>
                             );
                           }
                           if (spec.type === "roles") {
