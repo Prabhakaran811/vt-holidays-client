@@ -5,7 +5,7 @@ React and Vite application for VT Holidays — Tours and Travels. Use Node.js 22
 ```powershell
 cd web
 npm ci
-Copy-Item .env.example .env
+Copy-Item .env.example .env.development.local
 npm run dev
 ```
 
@@ -13,8 +13,11 @@ Open http://localhost:5173. Start the existing backend separately. Set VITE_API_
 
 ## Cloudflare Workers with the Render backend
 
-Build from the web directory with `VITE_API_BASE_URL=/api/v1` and deploy using
-`web/wrangler.jsonc` as the Worker configuration. The Worker serves the SPA
+Run `npm run build` from the web directory. The tracked `.env.production`
+sets `VITE_API_BASE_URL=/api/v1`. If Cloudflare has a build variable with that
+name, set it to `/api/v1` or remove it so Vite uses the file. Build variables
+override Vite's environment files and are embedded in the compiled assets.
+Deploy using `web/wrangler.jsonc` as the Worker configuration. The Worker serves the SPA
 and proxies `/api/v1/*` to the Render origin configured in that file. This
 keeps browser API calls and the refresh cookie on the same host. In the Render
 service environment, set `NODE_ENV=production` and add
