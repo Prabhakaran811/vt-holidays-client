@@ -1,0 +1,316 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { ThemeProvider } from "@mui/material";
+import { App } from "../src/App";
+import { api, errorMessage } from "../src/api/api";
+import { session, type Workspace, workspaces } from "../src/api/session";
+import { createStore } from "../src/api/store";
+import type { Account } from "../src/api/types";
+import { ConfirmDialog } from "../src/ui/common";
+import { navigation } from "../src/ui/Shell";
+import { theme } from "../src/ui/theme";
+
+configure({ asyncUtilTimeout: 5000 });
+
+const administrator: Account = {
+  id: "507f1f77bcf86cd799439011",
+  userCode: "ADMIN",
+  fullName: "Test Admin",
+  username: "testadmin",
+  phoneNumber: "9000000000",
+  role: "SUPER_ADMIN",
+  roles: ["SUPER_ADMIN"],
+  isActive: true,
+  mustChangePassword: false,
+  profiles: { managerId: null, vendorId: null, driverId: null },
+};
+const multi: Account = {
+  ...administrator,
+  role: "VENDOR",
+  roles: ["VENDOR", "DRIVER"],
+  profiles: {
+    managerId: null,
+    vendorId: "507f1f77bcf86cd799439012",
+    driverId: "507f1f77bcf86cd799439013",
+  },
+};
+const ok = (data: unknown) =>
+  new Response(
+    JSON.stringify({ success: true, message: "Operation successful", data }),
+    { headers: { "Content-Type": "application/json" } },
+  );
+const unauthorized = () =>
+  new Response(
+    JSON.stringify({
+      success: false,
+      message: "Invalid or expired token",
+      errorCode: "INVALID_TOKEN",
+    }),
+    { status: 401, headers: { "Content-Type": "application/json" } },
+  );
+const path = (request: Request) =>
+  new URL(request.url, "http://localhost").pathname;
+let fetchMock: ReturnType<
+  typeof vi.fn<(request: Request) => Promise<Response>>
+>;
+beforeEach(() => {
+  fetchMock = vi.fn<(request: Request) => Promise<Response>>(async (request) =>
+    path(request).endsWith("/auth/refresh")
+      ? unauthorized()
+      : ok({ items: [], nextCursor: null }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function app(route = "/", account?: Account) {
+  const store = createStore();
+  if (account)
+    store.dispatch(
+      session.actions.ready({
+        user: account,
+        accessToken: "test-access-token",
+      }),
+    );
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={theme}>
+        <MemoryRouter initialEntries={[route]}>
+          <App />
+        </MemoryRouter>
+      </ThemeProvider>
+    </Provider>,
+  );
+  return store;
+}
+
+describe("access and workspace navigation", () => {
+  it("protects management routes and validates empty login without calling login", async () => {
+    app("/vehicles");
+    fireEvent.click(await screen.findByRole("button", { name: "Sign In" }));
+    expect(await screen.findByText("Enter your password.")).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.some(([request]) =>
+        path(request).endsWith("/auth/login"),
+      ),
+    ).toBe(false);
+  });
+  it("uses browser login and routes temporary credentials to change password", async () => {
+    fetchMock.mockImplementation(async (request) => {
+      if (path(request).endsWith("/auth/login")) {
+        expect(request.headers.get("X-TMS-Client")).toBe("web");
+        expect(request.credentials).toBe("include");
+        expect(await request.json()).toEqual({
+          username: "testadmin",
+          password: "test-password",
+          transport: "web",
+        });
+        return ok({
+          accessToken: "test-token",
+          user: { ...administrator, mustChangePassword: true },
+        });
+      }
+      return unauthorized();
+    });
+    app("/login");
+    fireEvent.change(await screen.findByLabelText("Username"), {
+      target: { value: "testadmin" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "test-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+    expect(
+      await screen.findByRole("heading", { name: "Change password" }),
+    ).toBeTruthy();
+  });
+  it("returns to the dashboard when signing in from an expired password-change page", async () => {
+    fetchMock.mockImplementation(async (request) => {
+      if (path(request).endsWith("/auth/refresh")) return unauthorized();
+      if (path(request).endsWith("/auth/login"))
+        return ok({ accessToken: "new-token", user: administrator });
+      return ok({ items: [], nextCursor: null });
+    });
+    app("/change-password");
+    fireEvent.change(await screen.findByLabelText("Username"), {
+      target: { value: "testadmin" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "updated-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+    expect(
+      await screen.findByRole("heading", { name: /^Dashboard$/ }, { timeout: 12000 }),
+    ).toBeTruthy();
+  }, 15000);
+
+  it("lets an authenticated user leave the optional password-change form", async () => {
+    app("/change-password", administrator);
+    fireEvent.click(
+      await screen.findByRole("link", { name: "Back to dashboard" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: /^Dashboard$/ }),
+    ).toBeTruthy();
+  });
+
+  it("restores through the refresh cookie and fetches the current identity", async () => {
+    fetchMock.mockImplementation(async (request) => {
+      if (path(request).endsWith("/auth/refresh"))
+        return ok({ accessToken: "restored" });
+      if (path(request).endsWith("/auth/me")) {
+        expect(request.headers.get("Authorization")).toBe("Bearer restored");
+        return ok(administrator);
+      }
+      return ok({ items: [], nextCursor: null });
+    });
+    app("/settings");
+    expect(
+      await screen.findByRole("heading", { name: "Settings" }),
+    ).toBeTruthy();
+  });
+  it("keeps distinct navigation for vendor and driver workspaces", () => {
+    expect(workspaces(multi)).toEqual(["vendor", "driver"]);
+    const paths = (workspace: Workspace) =>
+      navigation(multi, workspace).map((item) => item.path);
+    expect(paths("vendor")).toContain("/vehicles");
+    expect(paths("driver")).not.toContain("/vehicles");
+    expect(paths("vendor")).not.toContain("/users");
+  });
+  it("switches a multi-role user to the driver workspace", async () => {
+    app("/settings", multi);
+    fireEvent.click(screen.getByRole("button", { name: "Vendor" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Driver workspace" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Vehicles" })).toBeNull(),
+    );
+    expect(screen.getByRole("link", { name: "Drivers" })).toBeTruthy();
+  });
+  it("renders access denied for vendor attempts to reach user management", async () => {
+    app("/users", multi);
+    expect(
+      await screen.findByRole("heading", { name: "Access unavailable" }),
+    ).toBeTruthy();
+  });
+});
+
+describe("fleet pages and API", () => {
+  it.each([
+    ["managers", "Managers", "New manager"],
+    ["vendors", "Vendors", "New vendor"],
+    ["drivers", "Drivers", "New driver"],
+    ["vehicles", "Vehicles", "New vehicle"],
+    ["vehicle-assignments", "Vehicle Assignments", "Assign vehicle"],
+    ["users", "User Management", "New user"],
+  ])(
+    "loads and opens the %s management form",
+    async (resource, title, button) => {
+      app("/" + resource, administrator);
+      expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+      await waitFor(() =>
+        expect(
+          fetchMock.mock.calls.some(([request]) =>
+            path(request).endsWith("/" + resource),
+          ),
+        ).toBe(true),
+      );
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    },
+  );
+  it("posts an assignment and surfaces the backend conflict message", async () => {
+    fetchMock.mockImplementation(async (request) => {
+      expect(path(request)).toBe("/api/v1/vehicle-assignments");
+      expect(await request.json()).toEqual({
+        driverId: "driver",
+        vehicleId: "vehicle",
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: "VEHICLE_ALREADY_ASSIGNED",
+          message: "Vehicle already has an active assignment",
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const store = createStore();
+    store.dispatch(
+      session.actions.ready({ user: administrator, accessToken: "token" }),
+    );
+    const action = await store.dispatch(
+      api.endpoints.save.initiate({
+        path: "/vehicle-assignments",
+        method: "POST",
+        body: { driverId: "driver", vehicleId: "vehicle" },
+      }),
+    );
+    expect("error" in action && errorMessage(action.error)).toBe(
+      "Vehicle already has an active assignment",
+    );
+  });
+  it("refreshes one time when protected queries fail concurrently", async () => {
+    let refreshes = 0;
+    fetchMock.mockImplementation(async (request) => {
+      if (path(request).endsWith("/auth/refresh")) {
+        refreshes++;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return ok({ accessToken: "renewed" });
+      }
+      if (request.headers.get("Authorization") !== "Bearer renewed")
+        return unauthorized();
+      return ok({ items: [], nextCursor: null });
+    });
+    const store = createStore();
+    store.dispatch(
+      session.actions.ready({ user: administrator, accessToken: "expired" }),
+    );
+    await Promise.all([
+      store
+        .dispatch(api.endpoints.list.initiate({ resource: "drivers" }))
+        .unwrap(),
+      store
+        .dispatch(api.endpoints.list.initiate({ resource: "vehicles" }))
+        .unwrap(),
+    ]);
+    expect(refreshes).toBe(1);
+  });
+  it("confirms a destructive action without browser dialogs", async () => {
+    const onConfirm = vi.fn();
+    render(
+      <ThemeProvider theme={theme}>
+        <ConfirmDialog
+          title="Delete record"
+          confirm="Delete"
+          onClose={() => undefined}
+          onConfirm={onConfirm}
+          busy={false}
+          danger
+        >
+          Confirm deletion.
+        </ConfirmDialog>
+      </ThemeProvider>,
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Delete" })),
+    );
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+});
