@@ -214,7 +214,7 @@ describe("access and workspace navigation", () => {
 });
 
 describe("fleet pages and API", () => {
-  it("requests a signed fuel receipt only when a preview is opened", async () => {
+  it("shows fuel details on Overview and requests a receipt only when its icon is opened", async () => {
     const receiptPath = "/fuel-entries/507f1f77bcf86cd799439014/receipt";
     fetchMock.mockImplementation(async (request) => {
       const url = path(request);
@@ -252,6 +252,12 @@ describe("fleet pages and API", () => {
               quantityMl: 5000,
               pricePaise: 9500,
               totalPaise: 47500,
+              fuelType: "DIESEL",
+              fullTank: false,
+              stationName: "Test Fuel Station",
+              stationAddress: "Chennai",
+              receiptNumber: "R-123",
+              remarks: "Trip refuel",
               paymentMethod: "Cash",
               paidBy: "Driver",
               receiptStatus: "ATTACHED",
@@ -261,9 +267,24 @@ describe("fleet pages and API", () => {
       return ok({ items: [], nextCursor: null });
     });
     app("/fuel", administrator);
-    fireEvent.click(await screen.findByRole("tab", { name: "All entries" }));
+    expect(
+      await screen.findByRole("table", { name: "Fuel entries" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Overview", selected: true }),
+    ).toBeTruthy();
+    expect(screen.getByText("Test Fuel Station")).toBeTruthy();
+    expect(screen.getByText("Partial fill")).toBeTruthy();
+    expect(screen.getByText("R-123")).toBeTruthy();
+    expect(screen.getByText("Trip refuel")).toBeTruthy();
+    expect(screen.getByText(/9 Dec 2026/)).toHaveProperty(
+      "dateTime",
+      "2026-12-09T10:00:00Z",
+    );
     expect(screen.queryByRole("tab", { name: "Pending approvals" })).toBeNull();
-    const preview = await screen.findByRole("button", { name: "View receipt" });
+    const preview = screen.getByRole("button", {
+      name: "View receipt photo for FUEL-TEST",
+    });
     expect(
       fetchMock.mock.calls.some(([req]) => path(req).endsWith(receiptPath)),
     ).toBe(false);
@@ -274,6 +295,10 @@ describe("fleet pages and API", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(image.getAttribute("style")).toContain("125%");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close receipt preview" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("opens the administrator customer editor", async () => {

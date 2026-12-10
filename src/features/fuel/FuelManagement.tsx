@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  IconButton,
   MenuItem,
   LinearProgress,
   Paper,
@@ -19,8 +20,10 @@ import {
   TableRow,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
+import { Image as ImageIcon, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/api";
 import { isAdmin } from "../../api/session";
@@ -31,8 +34,18 @@ const currency = (paise: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(
     paise / 100,
   );
-const time = (value: string) =>
-  new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+const fuelDateTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const receiptColumn = {
+  position: "sticky",
+  right: 0,
+  zIndex: 1,
+  bgcolor: "background.paper",
+  whiteSpace: "nowrap",
+} as const;
 const tabs = [
   "Overview",
   "All entries",
@@ -153,8 +166,26 @@ function ReceiptPreview({
     }
   }
   return (
-    <Dialog open onClose={close} fullWidth maxWidth="md">
-      <DialogTitle>Fuel receipt</DialogTitle>
+    <Dialog
+      open
+      onClose={close}
+      fullWidth
+      maxWidth="md"
+      aria-labelledby="fuel-receipt-title"
+    >
+      <DialogTitle
+        id="fuel-receipt-title"
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        Fuel receipt
+        <IconButton aria-label="Close receipt preview" onClick={close}>
+          <X size={20} />
+        </IconButton>
+      </DialogTitle>
       <DialogContent>
         {query.isFetching && (
           <CircularProgress aria-label="Loading receipt" size={22} />
@@ -219,7 +250,7 @@ export function FuelManagement() {
       limit: 25,
       ...(current && { cursor: current }),
     },
-    { skip: tab === 0 || tab === 3 },
+    { skip: tab === 3 },
   );
   const summary = api.useFuelSummaryQuery(params, {
     skip: tab !== 0,
@@ -352,26 +383,36 @@ export function FuelManagement() {
       )}
       {list.currentData && (
         <Paper sx={{ overflowX: "auto" }}>
-          <Table size="small">
+          <Table size="small" aria-label="Fuel entries">
             <TableHead>
               <TableRow>
                 {[
                   "Entry",
-                  "Date",
+                  "Date and time (IST)",
                   "Driver",
                   "Vehicle",
                   "Vendor",
                   "Manager",
+                  "Fuel type",
+                  "Fill",
                   "Odometer",
                   "Quantity",
                   "Price/L",
                   "Total",
                   "Payment",
                   "Paid by",
-                  "Receipt",
+                  "Fuel station",
+                  "Station address",
+                  "Receipt number",
+                  "GPS coordinates",
+                  "GPS accuracy",
+                  "Remarks",
                 ].map((label) => (
                   <TableCell key={label}>{label}</TableCell>
                 ))}
+                <TableCell align="center" sx={receiptColumn}>
+                  Receipt photo
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -379,25 +420,56 @@ export function FuelManagement() {
                 <TableRow key={row.id}>
                   {[
                     row.fuelEntryId,
-                    time(row.fueledAt),
+                    <Box
+                      component="time"
+                      dateTime={row.fueledAt}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      {fuelDateTime.format(new Date(row.fueledAt))}
+                    </Box>,
                     row.driverName,
                     row.vehicleNumber,
                     row.vendorName,
                     row.managerName ?? "—",
+                    row.fuelType ?? "—",
+                    row.fullTank === undefined
+                      ? "—"
+                      : row.fullTank
+                        ? "Full tank"
+                        : "Partial fill",
                     row.odometer + " km",
                     row.quantityMl / 1000 + " L",
                     currency(row.pricePaise),
                     currency(row.totalPaise),
                     row.paymentMethod,
                     row.paidBy,
+                    row.stationName ?? "—",
+                    row.stationAddress ?? "—",
+                    row.receiptNumber ?? "—",
+                    row.latitude !== undefined && row.longitude !== undefined
+                      ? row.latitude.toFixed(5) +
+                        ", " +
+                        row.longitude.toFixed(5)
+                      : "—",
+                    row.accuracy !== undefined ? row.accuracy + " m" : "—",
+                    row.remarks ?? "—",
                   ].map((value, index) => (
                     <TableCell key={index}>{value}</TableCell>
                   ))}
-                  <TableCell>
+                  <TableCell align="center" sx={receiptColumn}>
                     {row.receiptStatus === "ATTACHED" ? (
-                      <Button onClick={() => setReceipt(row)}>
-                        View receipt
-                      </Button>
+                      <Tooltip title="View receipt photo">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          aria-label={
+                            "View receipt photo for " + row.fuelEntryId
+                          }
+                          onClick={() => setReceipt(row)}
+                        >
+                          <ImageIcon size={19} />
+                        </IconButton>
+                      </Tooltip>
                     ) : row.receiptStatus === "PENDING_UPLOAD" ? (
                       "Awaiting upload"
                     ) : (
@@ -408,7 +480,7 @@ export function FuelManagement() {
               ))}
               {list.currentData.items.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={13}>
+                  <TableCell colSpan={21}>
                     No fuel entries match the filters.
                   </TableCell>
                 </TableRow>

@@ -14,6 +14,15 @@ export type FuelEntry = {
   quantityMl: number;
   pricePaise: number;
   totalPaise: number;
+  fuelType: string;
+  fullTank: boolean;
+  stationName: string;
+  stationAddress?: string;
+  receiptNumber?: string;
+  remarks?: string;
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
   paymentMethod: string;
   paidBy: string;
   receiptStatus: "MISSING" | "PENDING_UPLOAD" | "ATTACHED";
