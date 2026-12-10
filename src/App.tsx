@@ -50,6 +50,11 @@ const resources: Resource[] = [
   "vehicle-assignments",
   "users",
 ];
+const FuelManagement = lazy(() =>
+  import("./features/fuel/FuelManagement").then((module) => ({
+    default: module.FuelManagement,
+  })),
+);
 const DigitalTrips = lazy(() =>
   import("./features/trips/DigitalTrips").then((module) => ({
     default: module.DigitalTrips,
@@ -135,6 +140,14 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route index element={<Dashboard />} />
+              <Route
+                path="/fuel"
+                element={
+                  <PermissionGuard resource="fuel">
+                    <FuelManagement />
+                  </PermissionGuard>
+                }
+              />
               <Route
                 path="/trips"
                 element={

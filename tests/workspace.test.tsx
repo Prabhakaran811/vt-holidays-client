@@ -214,6 +214,68 @@ describe("access and workspace navigation", () => {
 });
 
 describe("fleet pages and API", () => {
+  it("requests a signed fuel receipt only when a preview is opened", async () => {
+    const receiptPath = "/fuel-entries/507f1f77bcf86cd799439014/receipt";
+    fetchMock.mockImplementation(async (request) => {
+      const url = path(request);
+      if (url.endsWith(receiptPath))
+        return ok({
+          url: "https://storage.example.test/receipt.jpg",
+          expiresIn: 300,
+          originalFileName: "receipt.jpg",
+          mimeType: "image/jpeg",
+        });
+      if (url.endsWith("/fuel-entries/summary"))
+        return ok({ count: 1, totalPaise: 47500, quantityMl: 5000 });
+      if (url.endsWith("/fuel-entries/storage/usage"))
+        return ok({
+          files: 1,
+          bytes: 100,
+          averageBytes: 100,
+          fuelReceiptBytes: 100,
+          remainingBytes: 999999900,
+          percent: 0.00001,
+          warning: null,
+        });
+      if (url.endsWith("/fuel-entries"))
+        return ok({
+          nextCursor: null,
+          items: [
+            {
+              id: "507f1f77bcf86cd799439014",
+              fuelEntryId: "FUEL-TEST",
+              fueledAt: "2026-12-09T10:00:00Z",
+              driverName: "Test Driver",
+              vehicleNumber: "TN01AB1234",
+              vendorName: "Test Vendor",
+              odometer: 100,
+              quantityMl: 5000,
+              pricePaise: 9500,
+              totalPaise: 47500,
+              paymentMethod: "Cash",
+              paidBy: "Driver",
+              receiptStatus: "ATTACHED",
+            },
+          ],
+        });
+      return ok({ items: [], nextCursor: null });
+    });
+    app("/fuel", administrator);
+    fireEvent.click(await screen.findByRole("tab", { name: "All entries" }));
+    expect(screen.queryByRole("tab", { name: "Pending approvals" })).toBeNull();
+    const preview = await screen.findByRole("button", { name: "View receipt" });
+    expect(
+      fetchMock.mock.calls.some(([req]) => path(req).endsWith(receiptPath)),
+    ).toBe(false);
+    fireEvent.click(preview);
+    const image = await screen.findByRole("img", { name: "Fuel receipt" });
+    expect(image.getAttribute("src")).toBe(
+      "https://storage.example.test/receipt.jpg",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(image.getAttribute("style")).toContain("125%");
+  });
+
   it("opens the administrator customer editor", async () => {
     app("/customers", administrator);
     expect(

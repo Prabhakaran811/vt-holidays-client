@@ -925,6 +925,15 @@ export function RecordDetails({
                 Trip history
               </Button>
             )}
+            {resource === "vehicles" && workspace !== "driver" && (
+              <Button
+                component={Link}
+                to={"/fuel?vehicleId=" + record.id}
+                size="small"
+              >
+                Fuel history
+              </Button>
+            )}
             <StatusChip
               value={
                 resource === "vehicles"

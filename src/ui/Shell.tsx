@@ -42,6 +42,7 @@ const menu = [
   { path: "/vendors", name: "Vendors", icon: Building2 },
   { path: "/customers", name: "Company Master", icon: Building2 },
   { path: "/trips", name: "Trip Management", icon: ClipboardList },
+  { path: "/fuel", name: "Fuel Management", icon: ClipboardList },
   { path: "/drivers", name: "Drivers", icon: Users },
   { path: "/vehicles", name: "Vehicles", icon: CarFront },
   {

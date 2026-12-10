@@ -1,5 +1,47 @@
 export type Role =
   "SUPER_ADMIN" | "ADMIN" | "TRANSPORT_MANAGER" | "VENDOR" | "DRIVER";
+export type FuelEntry = {
+  id: string;
+  fuelEntryId: string;
+  createdBy: string;
+  fueledAt: string;
+  driverName: string;
+  vehicleNumber: string;
+  vendorName: string;
+  managerName?: string;
+  managerId?: string;
+  odometer: number;
+  quantityMl: number;
+  pricePaise: number;
+  totalPaise: number;
+  paymentMethod: string;
+  paidBy: string;
+  receiptStatus: "MISSING" | "PENDING_UPLOAD" | "ATTACHED";
+};
+export type FuelSummary = {
+  count: number;
+  totalPaise: number;
+  quantityMl: number;
+};
+export type FuelVehicleAnalytics = FuelSummary & {
+  vehicleId: string;
+  vehicleNumber: string;
+};
+export type FuelStorage = {
+  files: number;
+  bytes: number;
+  averageBytes: number;
+  fuelReceiptBytes: number;
+  percent: number;
+  remainingBytes: number;
+  warning: number | null;
+};
+export type FuelReceipt = {
+  url: string;
+  expiresIn: number;
+  originalFileName: string;
+  mimeType: string;
+};
 export type Account = {
   id: string;
   userCode: string;

@@ -14,6 +14,11 @@ import type {
   Driver,
   Failure,
   FleetRecord,
+  FuelEntry,
+  FuelReceipt,
+  FuelStorage,
+  FuelSummary,
+  FuelVehicleAnalytics,
   Login,
   Page,
   Params,
@@ -105,8 +110,36 @@ const data = <T>(response: Success<T>) => response.data;
 export const api = createApi({
   baseQuery: base,
   reducerPath: "transportApi",
-  tagTypes: ["Fleet", "Identity"],
+  tagTypes: ["Fleet", "Identity", "Fuel"],
   endpoints: (build) => ({
+    fuelEntries: build.query<Page<FuelEntry>, Params>({
+      query: (params) => ({ url: "/fuel-entries", params }),
+      transformResponse: data<Page<FuelEntry>>,
+      providesTags: ["Fuel"],
+    }),
+    fuelSummary: build.query<FuelSummary, Params>({
+      query: (params) => ({ url: "/fuel-entries/summary", params }),
+      transformResponse: data<FuelSummary>,
+      providesTags: ["Fuel"],
+    }),
+    fuelVehicleAnalytics: build.query<FuelVehicleAnalytics[], Params>({
+      query: (params) => ({
+        url: "/fuel-entries/summary",
+        params: { ...params, groupBy: "vehicle" },
+      }),
+      transformResponse: data<FuelVehicleAnalytics[]>,
+      providesTags: ["Fuel"],
+    }),
+    fuelStorage: build.query<FuelStorage, void>({
+      query: () => "/fuel-entries/storage/usage",
+      transformResponse: data<FuelStorage>,
+      providesTags: ["Fuel"],
+    }),
+    fuelReceipt: build.query<FuelReceipt, string>({
+      query: (id) => "/fuel-entries/" + id + "/receipt",
+      transformResponse: data<FuelReceipt>,
+      keepUnusedDataFor: 0,
+    }),
     tripConflicts: build.query<Page<TripConflict>, Params>({
       query: (params) => ({ url: "/trips/conflicts", params }),
       transformResponse: data<Page<TripConflict>>,
