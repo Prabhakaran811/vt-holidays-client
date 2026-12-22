@@ -1,4 +1,5 @@
 import { createTheme } from "@mui/material/styles";
+import type {} from "@mui/x-data-grid/themeAugmentation";
 export const colors = {
   primary: "#0864d8",
   secondary: "#93c5fd",
@@ -170,21 +171,67 @@ export const theme = createTheme({
       styleOverrides: { root: { borderRadius: 999, fontWeight: 620 } },
     },
     MuiAlert: { styleOverrides: { root: { borderRadius: 14 } } },
+    MuiTable: {
+      defaultProps: { size: "small" },
+    },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottom: "1px solid #e2e8f0", padding: "11px 14px" },
+        root: {
+          borderBottom: "1px solid #e2e8f0",
+          padding: "5px 8px",
+          fontSize: "0.75rem",
+          lineHeight: 1.4,
+          "& .MuiButton-root": {
+            minHeight: 28,
+            fontSize: "inherit",
+            lineHeight: 1.3,
+            paddingBlock: 3,
+            paddingInline: 6,
+          },
+          "& .MuiIconButton-root": { padding: 5 },
+          "& .MuiChip-root": { height: 20, fontSize: "0.69rem" },
+          "& .MuiChip-label": { paddingInline: 6 },
+        },
+        sizeSmall: { padding: "5px 8px" },
         head: {
           backgroundColor: "#f3f7fd",
           fontWeight: 680,
           color: colors.muted,
           whiteSpace: "nowrap",
-          fontSize: ".77rem",
+          fontSize: "0.72rem",
+          paddingBlock: 7,
         },
       },
     },
     MuiTableRow: {
       styleOverrides: {
         root: { "&:hover td": { backgroundColor: "#eef5ff" } },
+      },
+    },
+    MuiDataGrid: {
+      defaultProps: { columnHeaderHeight: 34, rowHeight: 40 },
+      styleOverrides: {
+        root: {
+          fontSize: "0.75rem",
+          "& .MuiDataGrid-columnHeader, & .MuiDataGrid-cell": {
+            paddingInline: 8,
+          },
+          "& .MuiDataGrid-columnHeaderTitle": {
+            fontSize: "0.72rem",
+            fontWeight: 700,
+            color: "#475569",
+          },
+          "& .MuiDataGrid-cell": {
+            display: "flex",
+            alignItems: "center",
+            fontSize: "0.75rem",
+            lineHeight: 1.35,
+            paddingBlock: 3,
+          },
+          "& .MuiChip-root": { height: 20, fontSize: "0.69rem" },
+          "& .MuiChip-label": { paddingInline: 6 },
+          "& .MuiDataGrid-cell .MuiIconButton-root": { padding: 5 },
+        },
       },
     },
     MuiCssBaseline: {

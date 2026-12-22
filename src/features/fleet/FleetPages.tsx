@@ -56,6 +56,7 @@ import {
   SearchableSelect,
   useDebounced,
 } from "./RecordForm";
+import { VehicleTripSummary } from "./VehicleTripSummary";
 
 export const pageLimit = 12;
 export const activeValue = { Active: true, Inactive: false } as const;
@@ -194,7 +195,8 @@ function RowActions({
   );
 }
 
-const roomy = { flex: 1, minWidth: 160 };
+const roomy = { flex: 1, minWidth: 132 };
+const wrappedRowHeight = () => "auto" as const;
 export function DataTable({
   resource,
   rows,
@@ -229,7 +231,7 @@ export function DataTable({
     {
       field: "label",
       headerName: config.singular,
-      minWidth: 205,
+      minWidth: 176,
       flex: 1.35,
       renderCell: ({ row }) => (
         <div className="table-record">
@@ -251,6 +253,7 @@ export function DataTable({
             field: "assignedAt",
             headerName: "Assigned",
             ...roomy,
+            minWidth: 148,
             renderCell: ({ row }: { row: FleetRecord }) =>
               formatDate(valueText(row, "assignedAt"), true),
           },
@@ -260,7 +263,7 @@ export function DataTable({
             {
               field: "vehicleType",
               headerName: "Type",
-              minWidth: 120,
+              minWidth: 100,
               flex: 0.8,
               renderCell: ({ row }: { row: FleetRecord }) =>
                 roleLabel(valueText(row, "vehicleType") ?? ""),
@@ -329,7 +332,7 @@ export function DataTable({
     {
       field: "status",
       headerName: "Status",
-      minWidth: 120,
+      minWidth: 104,
       flex: 0.6,
       renderCell: ({ row }) => (
         <StatusChip
@@ -348,7 +351,7 @@ export function DataTable({
     {
       field: "actions",
       headerName: "",
-      width: 55,
+      width: 44,
       align: "right",
       disableColumnMenu: true,
       renderCell: ({ row }) => (
@@ -364,7 +367,12 @@ export function DataTable({
   ];
   return (
     <Box
-      sx={{ height: Math.min(rows.length, pageLimit) * 52 + 59, width: "100%" }}
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        maxHeight: pageLimit * 64 + 49,
+      }}
     >
       <DataGrid
         loading={loading}
@@ -374,22 +382,18 @@ export function DataTable({
         disableColumnSorting
         disableColumnMenu
         disableRowSelectionOnClick
-        columnHeaderHeight={44}
-        rowHeight={52}
+        getRowHeight={
+          resource === "users" || resource === "drivers"
+            ? wrappedRowHeight
+            : undefined
+        }
         sx={{
           border: 0,
           bgcolor: "transparent",
           "--DataGrid-containerBackground": "#f3f7fd",
           "& .MuiDataGrid-columnHeaders": { bgcolor: "#f3f7fd" },
-          "& .MuiDataGrid-columnHeaderTitle": {
-            fontSize: ".76rem",
-            fontWeight: 700,
-            color: "#475569",
-          },
-          "& .MuiDataGrid-cell": {
-            fontSize: ".82rem",
-            display: "flex",
-            alignItems: "center",
+          "& .MuiDataGrid-row--dynamicHeight .MuiDataGrid-cell": {
+            minHeight: 40,
           },
           "& .MuiDataGrid-row:hover": { bgcolor: "#e8f2ff" },
         }}
@@ -688,10 +692,16 @@ export function ResourceList({
           />
         )}
         <Stack
+          className="table-pagination"
           direction="row"
           justifyContent="space-between"
           alignItems="center"
-          sx={{ px: 2, py: 1, borderTop: "1px solid", borderColor: "divider" }}
+          sx={{
+            px: 1.5,
+            py: 0.5,
+            borderTop: "1px solid",
+            borderColor: "divider",
+          }}
         >
           <Typography variant="caption" color="text.secondary">
             {rows.length} {rows.length === 1 ? "record" : "records"} on this
@@ -971,6 +981,18 @@ export function RecordDetails({
       )}
       {current === "Overview" && (
         <>
+          {resource === "vehicles" && workspace && (
+            <VehicleTripSummary
+              key={`${record.id}-${workspace}-${account.profiles?.vendorId ?? ""}`}
+              vehicleId={record.id}
+              vendorId={
+                workspace === "vendor"
+                  ? (account.profiles?.vendorId ?? undefined)
+                  : undefined
+              }
+              own={workspace === "driver"}
+            />
+          )}
           {(resource === "managers" || resource === "vendors") && (
             <DetailCard title="Fleet summary">
               {summary.error ? (

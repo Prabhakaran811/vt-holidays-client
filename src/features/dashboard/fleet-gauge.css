@@ -1,0 +1,659 @@
+@property --gauge-sweep {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+  perspective: 1000px;
+}
+
+.fleet-gauge-card.MuiPaper-root {
+  min-width: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+  padding: 16px 12px 18px;
+  background: linear-gradient(150deg, #fff, #e8f0fa);
+  border: 1px solid #fff;
+  border-radius: 22px;
+  box-shadow:
+    0 9px 22px #183e7020,
+    inset 0 1px 0 #fff;
+  transform-style: preserve-3d;
+  transition:
+    transform 350ms ease,
+    box-shadow 350ms ease;
+  animation: gauge-card-enter 500ms ease backwards;
+}
+
+.fleet-gauge-card.MuiPaper-root[aria-pressed="true"] {
+  border-color: #70a7e8;
+  box-shadow:
+    0 0 0 2px #0864d830,
+    0 9px 22px #183e7020;
+}
+
+.fleet-gauge-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  margin-top: 18px;
+  color: #145ba9;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.fleet-gauge-label.MuiTypography-root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  margin-bottom: 8px;
+  font-size: 0.88rem;
+  line-height: 1.3;
+  font-weight: 700;
+  text-align: center;
+  color: #22364e;
+}
+
+.fleet-gauge-label svg {
+  flex-shrink: 0;
+  color: #3b638e;
+}
+
+.fleet-gauge-dial {
+  display: block;
+  position: relative;
+  width: min(100%, 246px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  padding: 6px;
+  border-radius: 50%;
+  background: linear-gradient(
+    145deg,
+    #fff 5%,
+    #91a5be 43%,
+    #e4ebf4 58%,
+    #647b99 100%
+  );
+  box-shadow:
+    0 11px 15px #142d4e30,
+    0 2px 3px #08192e44,
+    inset 0 1px 2px #fff;
+  transform: translateZ(10px);
+}
+
+.fleet-gauge-face {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 35% 20%,
+    #304563,
+    #14243b 50%,
+    #081323 100%
+  );
+  box-shadow:
+    inset 0 3px 10px #000a,
+    inset 0 -1px 2px #ffffff38;
+  color: #fff;
+  isolation: isolate;
+}
+
+.fleet-gauge-face::after {
+  content: "";
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: linear-gradient(153deg, #ffffff24, transparent 44%);
+  pointer-events: none;
+}
+
+.fleet-gauge-track {
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 225deg,
+    var(--gauge-accent) 0deg var(--gauge-sweep),
+    #3e536d var(--gauge-sweep) 270deg,
+    transparent 270deg 360deg
+  );
+  mask: radial-gradient(farthest-side, transparent 86%, #000 87%);
+  transition: --gauge-sweep 850ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  animation: gauge-track-enter 950ms cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+}
+
+.fleet-gauge-tick {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fleet-gauge-tick::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 13%;
+  width: 1px;
+  height: 4%;
+  background: #a2b7ce;
+}
+
+.fleet-gauge-tick.major::before {
+  width: 2px;
+  height: 7%;
+  background: #e7f1ff;
+}
+
+.fleet-gauge-needle {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--gauge-angle));
+  transition: transform 850ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  animation: gauge-needle-enter 950ms cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+  z-index: 1;
+}
+
+.fleet-gauge-needle::before {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 35%;
+  top: 18%;
+  left: calc(50% - 2.5px);
+  border-radius: 100% 100% 2px 2px;
+  background: linear-gradient(90deg, #fff, var(--gauge-accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gauge-accent) 65%, transparent);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.fleet-gauge-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 30% 20%,
+    #f4f9ff,
+    #8da5c2 45%,
+    #344862 77%
+  );
+  box-shadow: 0 2px 5px #0008;
+  z-index: 2;
+}
+
+.fleet-gauge-zero,
+.fleet-gauge-max {
+  position: absolute;
+  bottom: 24%;
+  font-size: 0.65rem;
+  color: #bfcee0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fleet-gauge-zero {
+  left: 27%;
+}
+.fleet-gauge-max {
+  right: 27%;
+}
+
+.fleet-gauge-value {
+  position: absolute;
+  inset: auto 12% 8%;
+  text-align: center;
+  font-size: clamp(1rem, 2.1vw, 1.55rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.fleet-gauge-unit {
+  font-size: 0.58em;
+  font-weight: 650;
+}
+
+.fleet-gauge-companies .fleet-gauge-face {
+  background: radial-gradient(
+    circle at 45% 30%,
+    #304b68,
+    #172a43 55%,
+    #081323 100%
+  );
+}
+
+.fleet-gauge-companies .fleet-gauge-face::before {
+  content: "";
+  position: absolute;
+  inset: 5%;
+  border: 1px solid color-mix(in srgb, var(--gauge-accent) 38%, transparent);
+  border-radius: 50%;
+  box-shadow: inset 0 0 13px #0b223b70;
+}
+
+.fleet-gauge-scene {
+  position: absolute;
+  inset: 12% 12% 24%;
+  display: block;
+  isolation: isolate;
+}
+
+.fleet-gauge-trips .fleet-gauge-dial {
+  width: min(100%, 280px);
+  aspect-ratio: 1.14;
+  padding: 5px;
+  border-radius: 19px;
+  background: linear-gradient(145deg, #fff, #a2b7cb 48%, #e1ebf5 72%, #829bb6);
+}
+
+.fleet-gauge-trips .fleet-gauge-face {
+  background: #e8eeeb;
+  color: #173451;
+  box-shadow: inset 0 0 0 1px #c7d4e0;
+}
+
+.fleet-trip-scene {
+  inset: 0 0 22%;
+  overflow: hidden;
+  background: #e7ebe7;
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent 0 16%,
+      #cbd6d3 16% 16.6%,
+      #fff 16.6% 20%,
+      transparent 20% 39%,
+      #fff 39% 44%,
+      transparent 44% 65%,
+      #fff 65% 68%,
+      transparent 68% 79%,
+      #fff 79% 83%,
+      transparent 83%
+    ),
+    linear-gradient(
+      0deg,
+      transparent 0 12%,
+      #fff 12% 16%,
+      transparent 16% 27%,
+      #fff 27% 32%,
+      transparent 32% 49%,
+      #fff 49% 52%,
+      transparent 52% 67%,
+      #fff 67% 72%,
+      transparent 72% 88%,
+      #fff 88% 91%,
+      transparent 91%
+    );
+}
+
+.fleet-map-park {
+  position: absolute;
+  display: block;
+  border-radius: 4px 12px 5px 6px;
+  background: linear-gradient(145deg, #b5d6ad, #d9e8c9);
+  border: 1px solid #b4cfa8;
+}
+
+.fleet-map-park-north {
+  top: 5%;
+  left: 3%;
+  width: 31%;
+  height: 21%;
+}
+.fleet-map-park-south {
+  top: 75%;
+  left: 47%;
+  width: 26%;
+  height: 20%;
+}
+
+.fleet-map-water {
+  position: absolute;
+  right: -12%;
+  bottom: -20%;
+  width: 32%;
+  height: 64%;
+  border-radius: 45% 0 0 30%;
+  background: linear-gradient(120deg, #b5daeb, #c5e5f1);
+  transform: rotate(16deg);
+  border-left: 1px solid #a7cedf;
+}
+
+.fleet-map-avenue {
+  position: absolute;
+  width: 118%;
+  height: 8px;
+  left: -9%;
+  top: 50%;
+  transform: rotate(-18deg);
+  background: #fff;
+  box-shadow: 0 0 0 1px #d3dbd8;
+}
+
+.fleet-map-route {
+  position: absolute;
+  display: block;
+  border-radius: 5px;
+  background: #0874e5;
+  box-shadow:
+    0 0 0 2px #fffffff0,
+    0 2px 5px #176cb94a;
+  z-index: 1;
+}
+
+.fleet-map-route-first {
+  left: 16%;
+  top: 70%;
+  width: 26%;
+  height: 5px;
+  transform: translateY(-50%);
+}
+
+.fleet-map-route-middle {
+  left: 42%;
+  top: 31%;
+  height: 39%;
+  width: 5px;
+  transform: translateX(-50%);
+}
+
+.fleet-map-route-final {
+  left: 42%;
+  top: 31%;
+  width: 38%;
+  height: 5px;
+  transform: translateY(-50%);
+}
+
+.fleet-map-label {
+  position: absolute;
+  font-size: 0.67rem;
+  line-height: 1.2;
+  font-weight: 700;
+  color: #38516a;
+  text-shadow: 0 1px 0 #fff;
+  z-index: 2;
+}
+
+.fleet-map-pickup-label {
+  left: 7%;
+  top: 76%;
+}
+.fleet-map-drop-label {
+  right: 8%;
+  top: 37%;
+}
+
+.fleet-trip-start,
+.fleet-trip-destination {
+  position: absolute;
+  width: 13%;
+  height: 20%;
+  filter: drop-shadow(0 2px 3px #17314e38);
+  fill: white;
+  color: #0754af;
+  transform: translate(-50%, -100%);
+  z-index: 3;
+}
+
+.fleet-trip-start {
+  left: 16%;
+  top: 70%;
+}
+.fleet-trip-destination {
+  left: 80%;
+  top: 31%;
+  color: #16845b;
+}
+
+.fleet-trip-car {
+  position: absolute;
+  left: 42%;
+  top: 50%;
+  display: block;
+  width: 17%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  animation: fleet-drive-route 7s linear infinite;
+  z-index: 4;
+  filter: drop-shadow(0 3px 3px #17345155);
+}
+
+.fleet-trip-car svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  fill: #0b6cda;
+}
+
+.fleet-trip-car circle {
+  fill: #17253a;
+}
+
+.fleet-gauge-trips .fleet-gauge-value {
+  inset: auto 0 0;
+  height: 22%;
+  display: grid;
+  place-items: center;
+  z-index: 2;
+  border-top: 1px solid #ccdae6;
+  background: #f7fbff;
+  color: #14395e;
+}
+
+.fleet-company-platform {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 5%;
+  height: 24%;
+  border-radius: 50%;
+  border: 1px solid #e9c58964;
+  background: radial-gradient(
+    ellipse at 45% 32%,
+    #697d98,
+    #344863 57%,
+    #1a2c42 85%
+  );
+  box-shadow:
+    0 5px 0 #102238,
+    0 10px 14px #0007;
+}
+
+.fleet-company-tower {
+  position: absolute;
+  bottom: 15%;
+  display: block;
+  width: 24%;
+  border: 1px solid #94a9c0;
+  border-radius: 2px 2px 0 0;
+  background:
+    repeating-linear-gradient(0deg, #2a435e 0 5px, transparent 5px 12px),
+    repeating-linear-gradient(90deg, #3c5674 0 5px, #ffd185 5px 11px);
+  background-color: #45617e;
+  box-shadow:
+    inset 0 0 10px #172b4177,
+    0 4px 6px #07101aaa;
+  transform-origin: bottom center;
+  animation:
+    fleet-company-rise 900ms cubic-bezier(0.2, 0.75, 0.2, 1) backwards,
+    fleet-company-lights 5s ease-in-out infinite;
+}
+
+.fleet-company-tower::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: -8px;
+  height: 7px;
+  top: -7px;
+  background: linear-gradient(135deg, #a8bbcf, #536c8c);
+  transform: skewX(-42deg);
+  border-radius: 2px 2px 0 0;
+}
+
+.fleet-company-tower::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: -3px;
+  bottom: 0;
+  width: 20%;
+  transform: skewY(-24deg);
+  transform-origin: left bottom;
+  background: repeating-linear-gradient(
+    0deg,
+    #253b54 0 6px,
+    #c48e49 6px 10px,
+    #405571 10px 12px
+  );
+  border-right: 1px solid #536e8d;
+}
+
+.fleet-company-tower-left {
+  left: 12%;
+  height: 43%;
+  animation-delay: 80ms;
+}
+.fleet-company-tower-right {
+  right: 15%;
+  height: 54%;
+  animation-delay: 200ms;
+}
+.fleet-company-tower-main {
+  left: 38%;
+  height: 76%;
+  animation-delay: 340ms;
+}
+
+@keyframes fleet-drive-route {
+  0% {
+    left: 16%;
+    top: 70%;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 0;
+  }
+  7% {
+    left: 16%;
+    top: 70%;
+    opacity: 1;
+  }
+  28% {
+    left: 42%;
+    top: 70%;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 1;
+  }
+  33% {
+    left: 42%;
+    top: 70%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+  56% {
+    left: 42%;
+    top: 31%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+  61% {
+    left: 42%;
+    top: 31%;
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  88%,
+  94% {
+    left: 80%;
+    top: 31%;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    left: 80%;
+    top: 31%;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fleet-company-rise {
+  from {
+    transform: scaleY(0.2) translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fleet-company-lights {
+  0%,
+  100% {
+    filter: brightness(0.92);
+  }
+  50% {
+    filter: brightness(1.15);
+  }
+}
+
+@keyframes gauge-card-enter {
+  from {
+    opacity: 0;
+    transform: rotateX(10deg) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gauge-needle-enter {
+  from {
+    transform: rotate(-135deg);
+  }
+  to {
+    transform: rotate(var(--gauge-angle));
+  }
+}
+@keyframes gauge-track-enter {
+  from {
+    --gauge-sweep: 0deg;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .fleet-gauge-card.MuiPaper-root:hover {
+    transform: rotateX(5deg) rotateY(-5deg) translateY(-3px);
+    box-shadow: 0 16px 27px #183e7030;
+  }
+}
+@media (max-width: 650px) {
+  .metric-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 450px) {
+  .metric-grid {
+    gap: 9px;
+  }
+  .fleet-gauge-card.MuiPaper-root {
+    padding: 10px 7px 12px;
+  }
+  .fleet-gauge-label.MuiTypography-root {
+    font-size: 0.76rem;
+  }
+}

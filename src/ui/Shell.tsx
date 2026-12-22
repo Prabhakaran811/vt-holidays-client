@@ -16,13 +16,16 @@ import {
   ChevronDown,
   ChevronRight,
   CircleUserRound,
-  ClipboardList,
-  LayoutDashboard,
+  ClipboardCheck,
+  Fuel,
+  Gauge,
+  Handshake,
+  IdCard,
   Menu as MenuIcon,
+  Network,
+  Route,
   Settings,
-  Shield,
-  UserRound,
-  Users,
+  UsersRound,
 } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
@@ -37,21 +40,21 @@ import { SignOutButton, Unauthorized } from "../features/access/AuthPages";
 import { Brand, ProfileAvatar } from "./common";
 
 const menu = [
-  { path: "/", name: "Dashboard", icon: LayoutDashboard },
-  { path: "/managers", name: "Managers", icon: Shield },
-  { path: "/vendors", name: "Vendors", icon: Building2 },
+  { path: "/", name: "Dashboard", icon: Gauge },
+  { path: "/managers", name: "Managers", icon: Network },
+  { path: "/vendors", name: "Vendors", icon: Handshake },
   { path: "/customers", name: "Company Master", icon: Building2 },
-  { path: "/trips", name: "Trip Management", icon: ClipboardList },
-  { path: "/fuel", name: "Fuel Management", icon: ClipboardList },
-  { path: "/drivers", name: "Drivers", icon: Users },
+  { path: "/trips", name: "Trip Management", icon: Route },
+  { path: "/fuel", name: "Fuel Management", icon: Fuel },
+  { path: "/drivers", name: "Drivers", icon: IdCard },
   { path: "/vehicles", name: "Vehicles", icon: CarFront },
   {
     path: "/vehicle-assignments",
     name: "Vehicle Assignments",
-    icon: ClipboardList,
+    icon: ClipboardCheck,
   },
-  { path: "/users", name: "User Management", icon: CircleUserRound },
-  { path: "/profile", name: "My Profile", icon: UserRound },
+  { path: "/users", name: "User Management", icon: UsersRound },
+  { path: "/profile", name: "My Profile", icon: CircleUserRound },
   { path: "/settings", name: "Settings", icon: Settings },
 ] as const;
 export function navigation(account: Account, workspace: Workspace | undefined) {

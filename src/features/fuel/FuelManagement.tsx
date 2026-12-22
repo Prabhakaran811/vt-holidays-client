@@ -487,14 +487,22 @@ export function FuelManagement() {
               )}
             </TableBody>
           </Table>
-          <Stack direction="row" justifyContent="end" spacing={1} sx={{ p: 1 }}>
+          <Stack
+            className="table-pagination"
+            direction="row"
+            justifyContent="end"
+            spacing={0.5}
+            sx={{ px: 1, py: 0.5 }}
+          >
             <Button
+              size="small"
               disabled={pages.length < 2}
               onClick={() => setPages(pages.slice(0, -1))}
             >
               Previous
             </Button>
             <Button
+              size="small"
               disabled={!list.currentData.nextCursor}
               onClick={() =>
                 setPages([...pages, list.currentData?.nextCursor ?? undefined])

@@ -201,6 +201,18 @@ export type DigitalTrip = {
   startRemarks?: string;
   remarks?: string;
 };
+export type TripCompanySummary = {
+  customerId: string;
+  customerName: string;
+  totalTrips: number;
+  totalKm: number;
+};
+export type TripDashboardSummary = {
+  totalTrips: number;
+  totalKm: number;
+  totalCompanies: number;
+  companies: Page<TripCompanySummary>;
+};
 export type RoutePosition = {
   id: string;
   latitude: number;

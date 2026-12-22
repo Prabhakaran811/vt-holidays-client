@@ -28,6 +28,7 @@ import type {
   Summary,
   Tokens,
   TripConflict,
+  TripDashboardSummary,
   TripRoutePage,
   LiveTrip,
 } from "./types";
@@ -190,6 +191,17 @@ export const api = createApi({
       transformResponse: data<{ totalTrips: number; totalKm: number }>,
       providesTags: ["Fleet"],
     }),
+    tripDashboard: build.query<
+      TripDashboardSummary,
+      { params: Params; own: boolean }
+    >({
+      query: ({ params, own }) => ({
+        url: own ? "/trips/me/dashboard" : "/trips/dashboard",
+        params,
+      }),
+      transformResponse: data<TripDashboardSummary>,
+      providesTags: ["Fleet"],
+    }),
     restore: build.mutation<void, void>({
       async queryFn(_arg, context) {
         const renewal = await refresh(context);
@@ -347,4 +359,3 @@ export function errorMessage(error: unknown) {
   }
   return "Could not complete this request. Please try again.";
 }
-

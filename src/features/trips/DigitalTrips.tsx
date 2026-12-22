@@ -105,7 +105,7 @@ export function DigitalTrips() {
   const summary = api.useDigitalTripSummaryQuery(
     invalid
       ? skipToken
-      : { own, params: { from: criteria.from, to: criteria.to } },
+      : { own, params: { ...criteria, limit: undefined, status: active } },
   );
   const detail = api.useDigitalTripQuery(selected ?? skipToken);
   const [conflictCursor, setConflictCursor] = useState<string>();
@@ -178,22 +178,6 @@ export function DigitalTrips() {
           openTrip={setSelected}
         />
       )}
-      <DetailCard title="Completed trips in the date range">
-        {summary.error ? (
-          <ErrorState error={summary.error} />
-        ) : (
-          <Stack direction="row" gap={4}>
-            <div>
-              <Typography color="text.secondary">Total trips</Typography>
-              <strong>{summary.currentData?.totalTrips ?? "—"}</strong>
-            </div>
-            <div>
-              <Typography color="text.secondary">Total kilometres</Typography>
-              <strong>{summary.currentData?.totalKm ?? "—"}</strong>
-            </div>
-          </Stack>
-        )}
-      </DetailCard>
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
         <Tabs
           value={active}
@@ -311,6 +295,33 @@ export function DigitalTrips() {
             )}
           </Box>
         </Box>
+        {!invalid && (
+          <Box sx={{ p: 2, borderBottom: 1, borderColor: "divider" }}>
+            {summary.error ? (
+              <ErrorState error={summary.error} retry={summary.refetch} />
+            ) : (
+              <Stack direction={{ xs: "column", sm: "row" }} gap={2}>
+                {[
+                  ["Total rides", summary.currentData?.totalTrips, ""],
+                  ["Total KM (odometer)", summary.currentData?.totalKm, " km"],
+                ].map(([label, value, unit]) => (
+                  <Paper key={label} variant="outlined" sx={{ p: 2, flex: 1 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {label}
+                    </Typography>
+                    <Typography variant="h5" fontWeight={700}>
+                      {typeof value === "number"
+                        ? value.toLocaleString("en-IN", {
+                            maximumFractionDigits: 3,
+                          }) + unit
+                        : "—"}
+                    </Typography>
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+          </Box>
+        )}
         {invalid ? (
           <Typography color="error" sx={{ p: 2 }}>
             End date must be on or after the start date.
@@ -323,7 +334,7 @@ export function DigitalTrips() {
           <EmptyState />
         ) : (
           <Box sx={{ overflowX: "auto" }}>
-            <Table size="small" sx={{ minWidth: 1260 }}>
+            <Table size="small" sx={{ minWidth: 1000 }}>
               <TableHead>
                 <TableRow>
                   {[
@@ -395,14 +406,21 @@ export function DigitalTrips() {
             </Table>
           </Box>
         )}
-        <Stack direction="row" justifyContent="flex-end" sx={{ p: 1 }}>
+        <Stack
+          className="table-pagination"
+          direction="row"
+          justifyContent="flex-end"
+          sx={{ px: 1, py: 0.5 }}
+        >
           <Button
+            size="small"
             disabled={cursors.length <= 1 || list.isFetching}
             onClick={() => setPage({ key, cursors: cursors.slice(0, -1) })}
           >
             Previous
           </Button>
           <Button
+            size="small"
             disabled={!list.currentData?.nextCursor || list.isFetching}
             onClick={() =>
               setPage({

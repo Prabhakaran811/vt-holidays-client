@@ -65,6 +65,13 @@ const unauthorized = () =>
   );
 const path = (request: Request) =>
   new URL(request.url, "http://localhost").pathname;
+const emptyPage = { items: [], nextCursor: null };
+const emptyDashboard = {
+  totalTrips: 0,
+  totalKm: 0,
+  totalCompanies: 0,
+  companies: emptyPage,
+};
 let fetchMock: ReturnType<
   typeof vi.fn<(request: Request) => Promise<Response>>
 >;
@@ -72,7 +79,7 @@ beforeEach(() => {
   fetchMock = vi.fn<(request: Request) => Promise<Response>>(async (request) =>
     path(request).endsWith("/auth/refresh")
       ? unauthorized()
-      : ok({ items: [], nextCursor: null }),
+      : ok(path(request).endsWith("/dashboard") ? emptyDashboard : emptyPage),
   );
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -147,7 +154,9 @@ describe("access and workspace navigation", () => {
       if (path(request).endsWith("/auth/refresh")) return unauthorized();
       if (path(request).endsWith("/auth/login"))
         return ok({ accessToken: "new-token", user: administrator });
-      return ok({ items: [], nextCursor: null });
+      return ok(
+        path(request).endsWith("/dashboard") ? emptyDashboard : emptyPage,
+      );
     });
     app("/change-password");
     fireEvent.change(await screen.findByLabelText("Username"), {
@@ -175,6 +184,155 @@ describe("access and workspace navigation", () => {
       await screen.findByRole("heading", { name: /^Dashboard$/ }),
     ).toBeTruthy();
   });
+
+  it("shows lifetime vehicle totals and paginates company-wise trip summaries", async () => {
+    const vehicleId = "507f1f77bcf86cd799439020";
+    const vehicle = {
+      id: vehicleId,
+      registrationNumber: "TN01AB1234",
+      vehicleCode: "VEH-TEST",
+      manufacturer: "Example",
+      model: "Cab",
+      isActive: true,
+      status: "AVAILABLE",
+    };
+    const first = {
+      customerId: "507f1f77bcf86cd799439021",
+      customerName: "Example Company",
+      totalTrips: 8,
+      totalKm: 160,
+    };
+    const second = {
+      customerId: "507f1f77bcf86cd799439022",
+      customerName: "Other Company",
+      totalTrips: 4,
+      totalKm: 92.5,
+    };
+    fetchMock.mockImplementation(async (request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith(`/vehicles/${vehicleId}`)) return ok(vehicle);
+      if (url.pathname.endsWith(`/vehicles/${vehicleId}/driver`))
+        return ok(null);
+      if (url.pathname.endsWith("/trips/dashboard")) {
+        expect(url.searchParams.get("vehicleId")).toBe(vehicleId);
+        expect(url.searchParams.has("from")).toBe(false);
+        expect(url.searchParams.has("to")).toBe(false);
+        return ok({
+          totalTrips: 12,
+          totalKm: 252.5,
+          totalCompanies: 2,
+          companies: url.searchParams.has("cursor")
+            ? { items: [second], nextCursor: null }
+            : { items: [first], nextCursor: "next-company" },
+        });
+      }
+      return ok(emptyPage);
+    });
+    app(`/vehicles/${vehicleId}`, administrator);
+    expect(
+      await screen.findByRole("heading", { name: "Vehicle trip summary" }),
+    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "12" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "252.5 km" })).toBeTruthy();
+    const firstLink = await screen.findByRole("link", {
+      name: first.customerName,
+    });
+    expect(firstLink.getAttribute("href")).toBe(
+      `/trips?vehicleId=${vehicleId}&customerId=${first.customerId}`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByRole("link", { name: second.customerName }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "12" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "252.5 km" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(
+      await screen.findByRole("link", { name: first.customerName }),
+    ).toBeTruthy();
+  });
+
+  it("shows monthly dashboard gauges and opens filtered trip and company tables", async () => {
+    const company = {
+      customerId: "company-1",
+      customerName: "Test Company",
+      totalTrips: 2,
+      totalKm: 26,
+    };
+    const trip = {
+      id: "trip-1",
+      tripId: "TRP-DASHBOARD",
+      customerId: company.customerId,
+      customerNameSnapshot: company.customerName,
+      driverNameSnapshot: "Test Driver",
+      vehicleNumberSnapshot: "TN01AB1234",
+      startTime: "2025-01-01T12:00:00Z",
+      status: "COMPLETED",
+      startKm: 100,
+      endKm: 126,
+      totalKm: 26,
+    };
+    fetchMock.mockImplementation(async (request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/trips/dashboard")) {
+        const filtered =
+          url.searchParams.get("from") === "2025-01-01" &&
+          url.searchParams.get("to") === "2025-01-31";
+        return ok(
+          filtered
+            ? {
+                totalTrips: 2,
+                totalKm: 26,
+                totalCompanies: 1,
+                companies: { items: [company], nextCursor: null },
+              }
+            : emptyDashboard,
+        );
+      }
+      if (url.pathname.endsWith("/trips"))
+        return ok({ items: [trip], nextCursor: null });
+      return ok(emptyPage);
+    });
+    app("/", administrator);
+    expect(
+      await screen.findByRole("button", { name: /Total trips: 0/ }),
+    ).toBeTruthy();
+    const today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe(
+      today.slice(0, 7) + "-01",
+    );
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2025-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("To"), {
+      target: { value: "2025-01-31" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Total companies: 1/ }),
+    );
+    expect(
+      await screen.findByRole("table", { name: "Company details" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: company.customerName }));
+    expect(await screen.findByText(trip.tripId)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Total KM: 26 km/ }));
+    expect(
+      await screen.findByRole("table", { name: "Kilometre details" }),
+    ).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.some(
+        ([request]) =>
+          new URL(request.url).searchParams.get("customerId") ===
+          company.customerId,
+      ),
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Current month" }));
+    expect(
+      await screen.findByRole("button", { name: /Total trips: 0/ }),
+    ).toBeTruthy();
+  }, 15000);
 
   it("restores through the refresh cookie and fetches the current identity", async () => {
     fetchMock.mockImplementation(async (request) => {

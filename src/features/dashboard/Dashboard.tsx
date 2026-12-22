@@ -1,451 +1,410 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   Alert,
   Box,
   Button,
-  Chip,
   Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
   Typography,
 } from "@mui/material";
 import { skipToken } from "@reduxjs/toolkit/query";
-import {
-  ArrowUpRight,
-  Building2,
-  CarFront,
-  ClipboardList,
-  Route,
-  Users,
-  Wrench,
-} from "lucide-react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Link } from "react-router-dom";
+import { Building2, CalendarDays, Gauge, Route } from "lucide-react";
 import { api } from "../../api/api";
-import { isAdmin, workspaceName } from "../../api/session";
-import type { FleetRecord, Summary } from "../../api/types";
+import type { TripCompanySummary } from "../../api/types";
 import { useWorkspace } from "../../ui/Shell";
 import {
-  DetailCard,
   EmptyState,
   ErrorState,
   LoadingSkeleton,
   PageHeader,
+  StatusChip,
+  formatDate,
 } from "../../ui/common";
-import { DataTable } from "../fleet/FleetPages";
-import { recordLabel } from "../fleet/catalog";
-import { SearchableSelect } from "../fleet/RecordForm";
+import { countScale, FleetGauge } from "./FleetGauge";
 
-const chartColors = ["#16845B", "#064BA7", "#D97706", "#8292A9"];
-const vehicleMetrics = [
-  ["Available", "availableVehicles"],
-  ["Assigned", "assignedVehicles"],
-  ["Maintenance", "maintenanceVehicles"],
-] as const;
-const stats = [
-  ["Vendors", "totalVendors", Building2],
-  ["Drivers", "totalDrivers", Users],
-  ["Active drivers", "activeDrivers", Users],
-  ["Total vehicles", "totalVehicles", CarFront],
-  ["Available vehicles", "availableVehicles", CarFront],
-  ["Assigned vehicles", "assignedVehicles", ClipboardList],
-  ["Maintenance vehicles", "maintenanceVehicles", Wrench],
-] as const;
+type DateRange = { from: string; to: string };
+type Detail = {
+  kind: "trips" | "kilometres" | "companies";
+  company?: TripCompanySummary;
+};
+const pageSize = 20;
+const number = (value: number) =>
+  value.toLocaleString("en-IN", { maximumFractionDigits: 3 });
 
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: number;
-  icon: typeof CarFront;
-}) {
-  return (
-    <Paper variant="outlined" className="stat-card">
-      <div className="stat-icon">
-        <Icon size={17} />
-      </div>
-      <Typography variant="h5" sx={{ mt: 1.15 }}>
-        {value.toLocaleString("en-IN")}
-      </Typography>
-      <Typography color="text.secondary" variant="body2">
-        {label}
-      </Typography>
-    </Paper>
-  );
+function currentMonth(): DateRange {
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  return {
+    from: `${today.slice(0, 7)}-01`,
+    to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  };
 }
-function StatusDistribution({ summary }: { summary: Summary }) {
-  const items = [
-    ...vehicleMetrics.map(([name, key], index) => ({
-      name,
-      value: summary[key],
-      fill: chartColors[index],
-    })),
-    {
-      name: "Inactive",
-      value: Math.max(
-        0,
-        summary.totalVehicles -
-          summary.availableVehicles -
-          summary.assignedVehicles -
-          summary.maintenanceVehicles,
-      ),
-      fill: chartColors[3],
-    },
-  ];
-  return (
-    <DetailCard title="Vehicle status">
-      {summary.totalVehicles > 0 ? (
-        <div className="chart-layout">
-          <div className="donut" aria-hidden="true">
-            <ResponsiveContainer width="100%" height={156} minWidth={100}>
-              <PieChart>
-                <Pie
-                  data={items}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={49}
-                  outerRadius={70}
-                  isAnimationActive={false}
-                  stroke="none"
-                >
-                  {items.map((item) => (
-                    <Cell key={item.name} fill={item.fill} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-            <span>
-              <strong>{summary.totalVehicles}</strong>
-              <small>vehicles</small>
-            </span>
-          </div>
-          <ul className="chart-legend">
-            {items.map((item) => (
-              <li key={item.name}>
-                <i style={{ background: item.fill }} />
-                {item.name}
-                <strong>{item.value}</strong>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <EmptyState
-          title="No vehicles in this scope"
-          detail="Vehicle status will appear after vehicles are added."
-        />
-      )}
-    </DetailCard>
-  );
-}
-function DistributionItem({
-  resource,
-  record,
-  kind,
+
+function DashboardDetails({
+  range,
+  own,
+  vendorId,
+  detailRef,
+  detail,
+  onSelect,
+  onClose,
 }: {
-  resource: "managers" | "vendors";
-  record: FleetRecord;
-  kind: "totalVehicles" | "totalVendors";
+  range: DateRange;
+  own: boolean;
+  vendorId?: string;
+  detailRef: RefObject<HTMLDivElement | null>;
+  detail: Detail;
+  onSelect: (detail: Detail) => void;
+  onClose: () => void;
 }) {
-  const stat = api.useSummaryQuery(
-    "/" + resource + "/" + record.id + "/summary",
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const companyView = detail.kind === "companies";
+  const params = {
+    ...range,
+    vendorId,
+    limit: pageSize,
+    cursor: cursors.at(-1),
+  };
+  const companies = api.useTripDashboardQuery(
+    companyView ? { own, params } : skipToken,
   );
-  return (
-    <li>
-      <Link to={"/" + resource + "/" + record.id}>
-        {recordLabel(resource, record)}
-      </Link>
-      <strong>
-        {stat.error ? "Unavailable" : (stat.currentData?.[kind] ?? "…")}
-      </strong>
-    </li>
+  const trips = api.useDigitalTripsQuery(
+    companyView
+      ? skipToken
+      : { own, params: { ...params, customerId: detail.company?.customerId } },
   );
-}
-function Distribution({
-  resource,
-  path,
-  managerId,
-}: {
-  resource: "managers" | "vendors";
-  path?: string;
-  managerId?: string;
-}) {
-  const list = api.useListQuery({
-    resource,
-    path,
-    params: { limit: 5, managerId },
-  });
-  const kind = resource === "vendors" ? "totalVehicles" : "totalVendors";
-  const items = list.currentData?.items ?? [];
+  const query = companyView ? companies : trips;
+  const companyPage = companies.currentData?.companies;
+  const tripPage = trips.currentData;
+  const page = companyView ? companyPage : tripPage;
+  const title =
+    detail.company?.customerName ??
+    (companyView
+      ? "Company details"
+      : detail.kind === "kilometres"
+        ? "Kilometre details"
+        : "Trip details");
   return (
-    <DetailCard
-      title={resource === "vendors" ? "Fleet by vendor" : "Vendors by manager"}
+    <Paper
+      ref={detailRef}
+      variant="outlined"
+      sx={{ overflow: "hidden", mt: 2, scrollMarginTop: "90px" }}
     >
-      {list.error ? (
-        <ErrorState error={list.error} retry={list.refetch} />
-      ) : list.isFetching && !items.length ? (
-        <LoadingSkeleton />
-      ) : items.length ? (
-        <>
-          <ul className="distribution">
-            {items.map((record) => (
-              <DistributionItem
-                key={record.id}
-                resource={resource}
-                record={record}
-                kind={kind}
-              />
-            ))}
-          </ul>
-          {list.currentData?.nextCursor && (
-            <Button size="small" component={Link} to={"/" + resource}>
-              View all {resource}
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        gap={1}
+        sx={{ px: 2, py: 1.5 }}
+      >
+        <Typography variant="h6">{title}</Typography>
+        <Stack direction="row" gap={1}>
+          {detail.company && (
+            <Button
+              size="small"
+              onClick={() => onSelect({ kind: "companies" })}
+            >
+              Back to companies
             </Button>
           )}
-        </>
-      ) : (
+          <Button size="small" onClick={onClose}>
+            Close details
+          </Button>
+        </Stack>
+      </Stack>
+      {query.error ? (
+        <ErrorState error={query.error} retry={query.refetch} />
+      ) : !page && query.isFetching ? (
+        <LoadingSkeleton />
+      ) : !page?.items.length ? (
         <EmptyState
-          title={"No " + resource + " in this scope"}
-          detail="Records will appear when they are added."
+          title={
+            companyView
+              ? "No companies in this date range"
+              : "No trips in this date range"
+          }
         />
+      ) : (
+        <Box sx={{ overflowX: "auto" }}>
+          {companyView ? (
+            <Table aria-label="Company details" sx={{ minWidth: 380 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Company</TableCell>
+                  <TableCell align="right">Total trips</TableCell>
+                  <TableCell align="right">Total KM</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {companyPage?.items.map((company) => (
+                  <TableRow key={company.customerId}>
+                    <TableCell>
+                      <Button
+                        size="small"
+                        sx={{ textAlign: "left", px: 0 }}
+                        onClick={() => onSelect({ kind: "trips", company })}
+                      >
+                        {company.customerName}
+                      </Button>
+                    </TableCell>
+                    <TableCell align="right">
+                      {number(company.totalTrips)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {number(company.totalKm)} km
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <Table aria-label={title} sx={{ minWidth: 1100 }}>
+              <TableHead>
+                <TableRow>
+                  {[
+                    "Trip",
+                    "Company",
+                    "Driver",
+                    "Vehicle",
+                    "Started (IST)",
+                    "Ended (IST)",
+                    "Type",
+                    "Status",
+                    "Start KM",
+                    "End KM",
+                    "Total KM",
+                    "GPS distance",
+                  ].map((label) => (
+                    <TableCell key={label}>{label}</TableCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {tripPage?.items.map((trip) => (
+                  <TableRow key={trip.id}>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {trip.tripId}
+                    </TableCell>
+                    <TableCell>{trip.customerNameSnapshot}</TableCell>
+                    <TableCell>{trip.driverNameSnapshot}</TableCell>
+                    <TableCell>{trip.vehicleNumberSnapshot}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {formatDate(trip.startTime, true)}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {formatDate(trip.endTime, true)}
+                    </TableCell>
+                    <TableCell>{trip.tripType ?? "—"}</TableCell>
+                    <TableCell>
+                      <StatusChip value={trip.status} />
+                    </TableCell>
+                    <TableCell>{number(trip.startKm)}</TableCell>
+                    <TableCell>
+                      {trip.endKm === undefined ? "—" : number(trip.endKm)}
+                    </TableCell>
+                    <TableCell>
+                      {trip.totalKm === undefined ? "—" : number(trip.totalKm)}
+                    </TableCell>
+                    <TableCell>
+                      {trip.gpsDistanceKm === undefined
+                        ? "—"
+                        : number(trip.gpsDistanceKm) + " km"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Box>
       )}
-    </DetailCard>
+      <Stack
+        direction="row"
+        justifyContent="flex-end"
+        className="table-pagination"
+        sx={{ p: 1 }}
+      >
+        <Button
+          size="small"
+          disabled={cursors.length < 2 || query.isFetching}
+          onClick={() => setCursors(cursors.slice(0, -1))}
+        >
+          Previous
+        </Button>
+        <Button
+          size="small"
+          disabled={!page?.nextCursor || query.isFetching}
+          onClick={() =>
+            page?.nextCursor && setCursors([...cursors, page.nextCursor])
+          }
+        >
+          Next
+        </Button>
+      </Stack>
+    </Paper>
   );
 }
 
 export function Dashboard() {
-  const { account, workspace } = useWorkspace();
-  const admin = isAdmin(account) && workspace === "management";
-  const [selection, setSelection] = useState<string>();
-  const [scopeType, setScopeType] = useState<"managers" | "vendors">(
-    "managers",
-  );
-  const initialScope = api.useListQuery(
-    admin ? { resource: scopeType, params: { limit: 1 } } : skipToken,
-  );
-  const selected = selection ?? initialScope.currentData?.items[0]?.id ?? "";
-  const managerId = admin
-    ? scopeType === "managers"
-      ? selected
-      : undefined
-    : workspace === "management"
-      ? account.profiles?.managerId
+  const { workspace, account } = useWorkspace();
+  const own = workspace === "driver";
+  const vendorId =
+    workspace === "vendor"
+      ? (account.profiles?.vendorId ?? undefined)
       : undefined;
-  const vendorId = admin
-    ? scopeType === "vendors"
-      ? selected
-      : undefined
-    : workspace === "vendor"
-      ? account.profiles?.vendorId
-      : undefined;
-  const summaryPath = managerId
-    ? "/managers/" + managerId + "/summary"
-    : vendorId
-      ? "/vendors/" + vendorId + "/summary"
-      : undefined;
-  const summary = api.useSummaryQuery(summaryPath ?? skipToken);
-  const feed = api.useListQuery(
-    workspace && workspace !== "driver"
-      ? {
-          resource: "vehicle-assignments",
-          params: { limit: 5, vendorId: vendorId || undefined },
-        }
-      : skipToken,
+  const [range, setRange] = useState(currentMonth);
+  const [detail, setDetail] = useState<Detail>();
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (detail)
+      detailRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [detail]);
+  const invalid = !range.from || !range.to || range.from > range.to;
+  const summary = api.useTripDashboardQuery(
+    !workspace || invalid
+      ? skipToken
+      : { own, params: { ...range, vendorId, limit: pageSize } },
   );
-  const available = summary.currentData;
+  const totals = summary.currentData;
+  const gauges = totals
+    ? ([
+        {
+          kind: "trips",
+          label: "Total trips",
+          value: totals.totalTrips,
+          accent: "#71b8ff",
+          icon: Route,
+        },
+        {
+          kind: "kilometres",
+          label: "Total KM",
+          value: totals.totalKm,
+          accent: "#55e0a3",
+          icon: Gauge,
+          unit: "km",
+        },
+        {
+          kind: "companies",
+          label: "Total companies",
+          value: totals.totalCompanies,
+          accent: "#ffc16b",
+          icon: Building2,
+        },
+      ] as const)
+    : [];
   return (
     <>
       <PageHeader
         title="Dashboard"
-        description="Monitor fleet availability and manage transport operations."
-        action={
-          workspace === "management" || workspace === "vendor" ? (
-            <Button
-              component={Link}
-              to="/vehicle-assignments"
-              variant="contained"
-              endIcon={<ArrowUpRight size={16} />}
-            >
-              Assignments
-            </Button>
-          ) : undefined
-        }
+        description="Trip totals, recorded kilometres and companies with trips in the selected period."
       />
-      <section className="dashboard-banner">
-        <Stack direction="row" sx={{ alignItems: "center", gap: 1.7 }}>
-          <Box
-            sx={{
-              display: "grid",
-              placeItems: "center",
-              width: 46,
-              height: 46,
-              borderRadius: "10px",
-              bgcolor: "#ffffff14",
-              color: "#96c5f9",
-            }}
-          >
-            <Route size={23} />
-          </Box>
-          <div>
-            <Typography variant="h6">Fleet overview</Typography>
-            <Typography variant="body2" sx={{ color: "#c3ddff", mt: 0.3 }}>
-              {workspace
-                ? workspaceName[workspace] + " workspace"
-                : "Account workspace"}
-            </Typography>
-          </div>
-        </Stack>
-        {admin && (
-          <Button
-            component={Link}
-            to="/managers"
-            color="secondary"
-            variant="outlined"
-            endIcon={<ArrowUpRight size={15} />}
-          >
-            Manage fleet hierarchy
-          </Button>
-        )}
-        {workspace === "driver" && (
-          <Button
-            component={Link}
-            to="/drivers/me"
-            color="secondary"
-            variant="outlined"
-            endIcon={<ArrowUpRight size={15} />}
-          >
-            My driver profile
-          </Button>
-        )}
-      </section>
-      {!workspace && (
+      {!workspace ? (
         <Alert severity="info">
-          This account does not have an active fleet profile. Contact an
-          administrator to link one.
+          This account does not have an active fleet profile.
         </Alert>
-      )}
-      {workspace === "driver" && (
-        <DetailCard title="Driver access">
-          <Typography color="text.secondary">
-            Your profile shows your current vehicle and licence expiry.
-          </Typography>
-          <Button component={Link} to="/drivers/me" sx={{ mt: 1 }}>
-            Open driver profile
-          </Button>
-        </DetailCard>
-      )}
-      {admin && (
-        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-          <div className="dashboard-filter">
-            <Stack direction="row" gap={0.75}>
-              <Chip
-                clickable
-                color={scopeType === "managers" ? "primary" : "default"}
-                label="By manager"
-                onClick={() => {
-                  setScopeType("managers");
-                  setSelection(undefined);
-                }}
-              />
-              <Chip
-                clickable
-                color={scopeType === "vendors" ? "primary" : "default"}
-                label="By vendor"
-                onClick={() => {
-                  setScopeType("vendors");
-                  setSelection(undefined);
-                }}
-              />
-            </Stack>
-            <SearchableSelect
-              key={scopeType}
-              label={
-                scopeType === "managers" ? "Select manager" : "Select vendor"
-              }
-              resource={scopeType}
-              value={selected}
-              onChange={setSelection}
-            />
-          </div>
-          {!selected && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.2 }}>
-              Select a manager or vendor to see their fleet totals.
-            </Typography>
-          )}
-        </Paper>
-      )}
-      {summary.error && (
-        <ErrorState error={summary.error} retry={summary.refetch} />
-      )}
-      {summary.isFetching && !available && <LoadingSkeleton />}
-      {available && (
+      ) : (
         <>
-          <section aria-label="Fleet totals" className="metric-grid">
-            {stats.map(([label, key, icon]) =>
-              available[key] === undefined ? null : (
-                <StatCard
-                  key={key}
-                  icon={icon}
-                  label={label}
-                  value={available[key]}
-                />
-              ),
-            )}
-            <StatCard
-              icon={CarFront}
-              label="Inactive vehicles"
-              value={Math.max(
-                0,
-                available.totalVehicles -
-                  available.availableVehicles -
-                  available.assignedVehicles -
-                  available.maintenanceVehicles,
-              )}
-            />
-          </section>
-          <div className="dashboard-grid">
-            <StatusDistribution summary={available} />
-            {workspace !== "vendor" && !vendorId && (
-              <Distribution
-                resource="vendors"
-                managerId={managerId || undefined}
+          <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              alignItems={{ xs: "stretch", sm: "center" }}
+              gap={1.5}
+            >
+              <Stack direction="row" alignItems="center" gap={1}>
+                <CalendarDays size={18} />
+                <Typography variant="subtitle2" fontWeight={700}>
+                  Date range
+                </Typography>
+              </Stack>
+              <TextField
+                type="date"
+                label="From"
+                size="small"
+                value={range.from}
+                onChange={(event) =>
+                  setRange({ ...range, from: event.target.value })
+                }
+                slotProps={{ inputLabel: { shrink: true } }}
               />
-            )}
-          </div>
-        </>
-      )}
-      {admin && (
-        <div className="dashboard-grid">
-          <Distribution resource="managers" />
-          {!available && <Distribution resource="vendors" />}
-        </div>
-      )}
-      {workspace && workspace !== "driver" && (
-        <DetailCard title="Vehicle assignments">
-          {feed.error ? (
-            <ErrorState error={feed.error} retry={feed.refetch} />
+              <TextField
+                type="date"
+                label="To"
+                size="small"
+                value={range.to}
+                onChange={(event) =>
+                  setRange({ ...range, to: event.target.value })
+                }
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={() => setRange(currentMonth())}
+              >
+                Current month
+              </Button>
+            </Stack>
+          </Paper>
+          {invalid ? (
+            <Alert severity="warning">Select a valid start and end date.</Alert>
+          ) : summary.error ? (
+            <ErrorState error={summary.error} retry={summary.refetch} />
+          ) : !totals ? (
+            <LoadingSkeleton />
           ) : (
-            <DataTable
-              resource="vehicle-assignments"
-              rows={feed.currentData?.items ?? []}
-              loading={feed.isFetching}
-              canWrite={false}
-              href={(item) => "/vehicle-assignments/" + item.id}
-              onAction={() => undefined}
-            />
+            <>
+              <section
+                aria-label="Trip dashboard totals"
+                className="metric-grid"
+              >
+                {gauges.map(
+                  ({ kind, label, value, accent, icon, ...options }) => (
+                    <FleetGauge
+                      key={kind}
+                      variant={kind}
+                      label={label}
+                      value={value}
+                      maximum={countScale(value)}
+                      accent={accent}
+                      icon={icon}
+                      unit={"unit" in options ? options.unit : undefined}
+                      selected={detail?.kind === kind}
+                      onClick={() => setDetail({ kind })}
+                    />
+                  ),
+                )}
+              </section>
+              <Typography color="text.secondary" variant="body2">
+                Companies are counted once per customer record with trips in the
+                selected dates. Select a gauge to view details.
+              </Typography>
+              {detail && (
+                <DashboardDetails
+                  key={`${own}-${vendorId ?? ""}-${range.from}-${range.to}-${detail.kind}-${detail.company?.customerId ?? ""}`}
+                  range={range}
+                  own={own}
+                  vendorId={vendorId}
+                  detailRef={detailRef}
+                  detail={detail}
+                  onSelect={setDetail}
+                  onClose={() => setDetail(undefined)}
+                />
+              )}
+            </>
           )}
-          <Button
-            size="small"
-            component={Link}
-            to="/vehicle-assignments"
-            endIcon={<ArrowUpRight size={15} />}
-            sx={{ mt: 1 }}
-          >
-            Open assignments
-          </Button>
-        </DetailCard>
+        </>
       )}
     </>
   );
