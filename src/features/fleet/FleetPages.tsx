@@ -378,7 +378,9 @@ export function DataTable({
         rowHeight={52}
         sx={{
           border: 0,
-          "& .MuiDataGrid-columnHeaders": { bgcolor: "#F5F7FB" },
+          bgcolor: "transparent",
+          "--DataGrid-containerBackground": "#f3f7fd",
+          "& .MuiDataGrid-columnHeaders": { bgcolor: "#f3f7fd" },
           "& .MuiDataGrid-columnHeaderTitle": {
             fontSize: ".76rem",
             fontWeight: 700,
@@ -389,6 +391,7 @@ export function DataTable({
             display: "flex",
             alignItems: "center",
           },
+          "& .MuiDataGrid-row:hover": { bgcolor: "#e8f2ff" },
         }}
       />
     </Box>

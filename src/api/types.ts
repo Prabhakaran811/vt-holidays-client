@@ -16,15 +16,15 @@ export type FuelEntry = {
   totalPaise: number;
   fuelType: string;
   fullTank: boolean;
-  stationName: string;
+  stationName?: string;
   stationAddress?: string;
   receiptNumber?: string;
   remarks?: string;
   latitude?: number;
   longitude?: number;
   accuracy?: number;
-  paymentMethod: string;
-  paidBy: string;
+  paymentMethod?: string;
+  paidBy?: string;
   receiptStatus: "MISSING" | "PENDING_UPLOAD" | "ATTACHED";
 };
 export type FuelSummary = {
@@ -192,6 +192,7 @@ export type DigitalTrip = {
   startKm: number;
   endKm?: number;
   totalKm?: number;
+  gpsDistanceKm?: number;
   durationSeconds?: number;
   startAddress?: string;
   endAddress?: string;
@@ -199,6 +200,27 @@ export type DigitalTrip = {
   endLocation?: { latitude: number; longitude: number };
   startRemarks?: string;
   remarks?: string;
+};
+export type RoutePosition = {
+  id: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  capturedAt: string;
+};
+export type TripRoutePage = {
+  items: RoutePosition[];
+  nextCursor: string | null;
+  lastCursor: string | null;
+};
+export type LiveTrip = {
+  id: string;
+  tripId: string;
+  driverNameSnapshot: string;
+  vehicleNumberSnapshot: string;
+  customerNameSnapshot: string;
+  positionSource: "GPS" | "START";
+  position: Omit<RoutePosition, "id">;
 };
 type CapturedTripEvent = {
   time: string;

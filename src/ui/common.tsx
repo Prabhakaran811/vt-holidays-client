@@ -154,7 +154,7 @@ export function StatusChip({ value }: { value: string | boolean }) {
         color: colors[1],
         fontWeight: 650,
         fontSize: ".73rem",
-        borderRadius: "6px",
+        borderRadius: "999px",
       }}
     />
   );

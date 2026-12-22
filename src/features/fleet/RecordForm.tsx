@@ -54,6 +54,7 @@ export function SearchableSelect({
   params,
   disabled,
   error,
+  size = "medium",
   eligibleDrivers = false,
 }: {
   label: string;
@@ -63,6 +64,7 @@ export function SearchableSelect({
   params?: Params;
   disabled?: boolean;
   error?: string;
+  size?: "small" | "medium";
   eligibleDrivers?: boolean;
 }) {
   const [input, setInput] = useState("");
@@ -103,6 +105,7 @@ export function SearchableSelect({
   if (result.currentData?.nextCursor) options.push("@more");
   return (
     <Autocomplete
+      size={size}
       options={options}
       disabled={disabled}
       loading={result.isFetching}

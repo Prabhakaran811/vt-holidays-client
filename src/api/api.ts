@@ -28,6 +28,8 @@ import type {
   Summary,
   Tokens,
   TripConflict,
+  TripRoutePage,
+  LiveTrip,
 } from "./types";
 
 const apiBaseUrl = new URL(
@@ -144,6 +146,22 @@ export const api = createApi({
       query: (params) => ({ url: "/trips/conflicts", params }),
       transformResponse: data<Page<TripConflict>>,
       providesTags: ["Fleet"],
+    }),
+    tripRoute: build.query<TripRoutePage, { id: string; cursor?: string }>({
+      query: ({ id, cursor }) => ({
+        url: "/trips/" + id + "/route",
+        params: { cursor },
+      }),
+      transformResponse: data<TripRoutePage>,
+      keepUnusedDataFor: 0,
+    }),
+    liveTrips: build.query<Page<LiveTrip>, { own: boolean; params: Params }>({
+      query: ({ own, params }) => ({
+        url: own ? "/trips/me/live" : "/trips/live",
+        params,
+      }),
+      transformResponse: data<Page<LiveTrip>>,
+      keepUnusedDataFor: 0,
     }),
     digitalTrips: build.query<
       Page<DigitalTrip>,

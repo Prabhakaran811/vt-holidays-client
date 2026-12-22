@@ -1,9 +1,9 @@
 import { useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Drawer,
-  MenuItem,
   Paper,
   Stack,
   Tab,
@@ -19,6 +19,8 @@ import {
 import { skipToken } from "@reduxjs/toolkit/query";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/api";
+import { useAppDispatch } from "../../api/store";
+import type { DigitalTrip } from "../../api/types";
 import { isAdmin, roleLabel } from "../../api/session";
 import { useWorkspace } from "../../ui/Shell";
 import {
@@ -31,10 +33,17 @@ import {
   formatDate,
 } from "../../ui/common";
 import { SearchableSelect } from "../fleet/RecordForm";
+import { downloadTripsExcel } from "./trip-export";
+import { Download, ListFilter, MapPin, RotateCcw } from "lucide-react";
+import { LiveTracking, TripRouteMap } from "./TripTrackingMap";
 
 export function DigitalTrips() {
   const { account, workspace } = useWorkspace();
   const own = workspace === "driver";
+  const dispatch = useAppDispatch();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const [showLive, setShowLive] = useState(false);
   const [search, setSearch] = useSearchParams();
   const dateStart = search.get("from") ?? "",
     dateEnd = search.get("to") ?? "";
@@ -61,6 +70,31 @@ export function DigitalTrips() {
     status: active === "all" ? undefined : active,
     limit: 20,
   };
+  const hasFilters =
+    active !== "all" ||
+    Boolean(
+      criteria.from ||
+      criteria.to ||
+      criteria.driverId ||
+      criteria.vehicleId ||
+      criteria.customerId ||
+      criteria.vendorId,
+    );
+  const clearFilters = () => {
+    const params = new URLSearchParams(search);
+    for (const filter of [
+      "from",
+      "to",
+      "driverId",
+      "vehicleId",
+      "customerId",
+      "vendorId",
+    ])
+      params.delete(filter);
+    setSearch(params, { replace: true });
+    setActive("all");
+    setPage({ key: "", cursors: [undefined] });
+  };
   const key = JSON.stringify(criteria);
   const cursors = page.key === key ? page.cursors : [undefined];
   const list = api.useDigitalTripsQuery(
@@ -80,12 +114,70 @@ export function DigitalTrips() {
   );
   const rows = list.currentData?.items ?? [];
   const record = detail.currentData;
+  async function exportTrips() {
+    if (invalid || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const trips: DigitalTrip[] = [];
+      let cursor: string | undefined;
+      do {
+        const result = await dispatch(
+          api.endpoints.digitalTrips.initiate(
+            { own, params: { ...criteria, limit: 100, cursor } },
+            { subscribe: false, forceRefetch: true },
+          ),
+        ).unwrap();
+        trips.push(...result.items);
+        if (result.nextCursor && result.nextCursor === cursor)
+          throw new Error("Trip export cursor did not advance");
+        cursor = result.nextCursor ?? undefined;
+      } while (cursor);
+      await downloadTripsExcel(trips);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
   return (
     <>
       <PageHeader
         title="Trip Management"
         description="Review active trips, finished trip sheets and fleet distance."
+        action={
+          <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Button
+              variant={showLive ? "contained" : "outlined"}
+              startIcon={<MapPin size={18} />}
+              onClick={() => setShowLive(!showLive)}
+              aria-pressed={showLive}
+            >
+              {showLive ? "Hide live map" : "Live tracking"}
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<Download size={18} />}
+              disabled={invalid || exporting}
+              onClick={() => void exportTrips()}
+            >
+              {exporting ? "Preparing Excel…" : "Download Excel"}
+            </Button>
+          </Stack>
+        }
       />
+      {exportError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          Could not export trips. Please retry.
+        </Alert>
+      )}
+      {showLive && !invalid && (
+        <LiveTracking
+          own={own}
+          params={{ ...criteria, status: undefined }}
+          openTrip={setSelected}
+        />
+      )}
       <DetailCard title="Completed trips in the date range">
         {summary.error ? (
           <ErrorState error={summary.error} />
@@ -111,74 +203,114 @@ export function DigitalTrips() {
           <Tab label="All trips" value="all" />
           <Tab label="Active trips" value="IN_PROGRESS" />
           <Tab label="Completed trips" value="COMPLETED" />
+          <Tab label="Cancelled trips" value="CANCELLED" />
         </Tabs>
-        <div className="data-tools">
-          <TextField
-            type="date"
-            size="small"
-            label="From"
-            value={dateStart}
-            onChange={(e) => update("from", e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          <TextField
-            type="date"
-            size="small"
-            label="To"
-            value={dateEnd}
-            onChange={(e) => update("to", e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          {!own && (
-            <>
-              <SearchableSelect
-                label="Driver"
-                resource="drivers"
-                value={criteria.driverId ?? ""}
-                onChange={(v) => update("driverId", v)}
-              />
-              <SearchableSelect
-                label="Vehicle"
-                resource="vehicles"
-                value={criteria.vehicleId ?? ""}
-                onChange={(v) => update("vehicleId", v)}
-              />
-              <SearchableSelect
-                label="Vendor"
-                resource="vendors"
-                value={criteria.vendorId ?? ""}
-                onChange={(v) => update("vendorId", v)}
-              />
-            </>
-          )}
-          {isAdmin(account) && (
-            <SearchableSelect
-              label="Customer"
-              resource="customers"
-              value={criteria.customerId ?? ""}
-              onChange={(v) => update("customerId", v)}
-            />
-          )}
-          {!isAdmin(account) && criteria.customerId && (
-            <Button onClick={() => update("customerId", "")}>
-              Clear customer filter
-            </Button>
-          )}
-          <TextField
-            select
-            size="small"
-            label="Status"
-            value={active}
-            onChange={(e) => setActive(e.target.value)}
+        <Box
+          component="section"
+          aria-label="Trip filters"
+          sx={{
+            p: { xs: 1.5, sm: 2 },
+            borderTop: 1,
+            borderBottom: 1,
+            borderColor: "divider",
+            bgcolor: "background.default",
+          }}
+        >
+          <Stack
+            direction="row"
+            alignItems="center"
+            justifyContent="space-between"
+            sx={{ mb: 1.5 }}
           >
-            <MenuItem value="all">All statuses</MenuItem>
-            {["IN_PROGRESS", "COMPLETED", "CANCELLED"].map((value) => (
-              <MenuItem key={value} value={value}>
-                {roleLabel(value)}
-              </MenuItem>
-            ))}
-          </TextField>
-        </div>
+            <Stack direction="row" alignItems="center" spacing={1}>
+              <ListFilter size={18} />
+              <Typography variant="subtitle2" fontWeight={700}>
+                Filters
+              </Typography>
+            </Stack>
+            <Button
+              size="small"
+              variant="text"
+              startIcon={<RotateCcw size={15} />}
+              disabled={!hasFilters}
+              onClick={clearFilters}
+            >
+              Clear filters
+            </Button>
+          </Stack>
+          <Box
+            sx={{
+              display: "grid",
+              gap: 1.5,
+              alignItems: "start",
+              gridTemplateColumns: {
+                xs: "minmax(0, 1fr)",
+                sm: "repeat(2, minmax(0, 1fr))",
+                md: "repeat(3, minmax(0, 1fr))",
+              },
+              "& .MuiInputBase-root": { bgcolor: "background.paper" },
+              "& > *": { minWidth: 0 },
+            }}
+          >
+            <TextField
+              type="date"
+              size="small"
+              label="From"
+              value={dateStart}
+              onChange={(e) => update("from", e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+            <TextField
+              type="date"
+              size="small"
+              label="To"
+              value={dateEnd}
+              onChange={(e) => update("to", e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+            {!own && (
+              <>
+                <SearchableSelect
+                  size="small"
+                  label="Driver"
+                  resource="drivers"
+                  value={criteria.driverId ?? ""}
+                  onChange={(v) => update("driverId", v)}
+                />
+                <SearchableSelect
+                  size="small"
+                  label="Vehicle"
+                  resource="vehicles"
+                  value={criteria.vehicleId ?? ""}
+                  onChange={(v) => update("vehicleId", v)}
+                />
+                <SearchableSelect
+                  size="small"
+                  label="Vendor"
+                  resource="vendors"
+                  value={criteria.vendorId ?? ""}
+                  onChange={(v) => update("vendorId", v)}
+                />
+              </>
+            )}
+            {isAdmin(account) && (
+              <SearchableSelect
+                size="small"
+                label="Customer"
+                resource="customers"
+                value={criteria.customerId ?? ""}
+                onChange={(v) => update("customerId", v)}
+              />
+            )}
+            {!isAdmin(account) && criteria.customerId && (
+              <Button onClick={() => update("customerId", "")}>
+                Clear customer filter
+              </Button>
+            )}
+          </Box>
+        </Box>
         {invalid ? (
           <Typography color="error" sx={{ p: 2 }}>
             End date must be on or after the start date.
@@ -191,7 +323,7 @@ export function DigitalTrips() {
           <EmptyState />
         ) : (
           <Box sx={{ overflowX: "auto" }}>
-            <Table size="small" sx={{ minWidth: 760 }}>
+            <Table size="small" sx={{ minWidth: 1260 }}>
               <TableHead>
                 <TableRow>
                   {[
@@ -201,7 +333,10 @@ export function DigitalTrips() {
                     "Cab",
                     "Started",
                     "Status",
-                    "Distance",
+                    "Start KM",
+                    "End KM",
+                    "Odometer distance",
+                    "GPS distance (straight-line)",
                   ].map((item) => (
                     <TableCell key={item}>{item}</TableCell>
                   ))}
@@ -211,12 +346,26 @@ export function DigitalTrips() {
                 {rows.map((trip) => (
                   <TableRow key={trip.id}>
                     <TableCell>
-                      <Button onClick={() => setSelected(trip.id)}>
+                      <Button
+                        size="small"
+                        sx={{
+                          whiteSpace: "nowrap",
+                          justifyContent: "flex-start",
+                          px: 0,
+                        }}
+                        onClick={() => setSelected(trip.id)}
+                      >
                         {trip.tripId}
                       </Button>
                     </TableCell>
                     <TableCell>
                       <Button
+                        size="small"
+                        sx={{
+                          textAlign: "left",
+                          justifyContent: "flex-start",
+                          px: 0,
+                        }}
                         onClick={() => update("customerId", trip.customerId)}
                       >
                         {trip.customerNameSnapshot}
@@ -224,12 +373,21 @@ export function DigitalTrips() {
                     </TableCell>
                     <TableCell>{trip.driverNameSnapshot}</TableCell>
                     <TableCell>{trip.vehicleNumberSnapshot}</TableCell>
-                    <TableCell>{formatDate(trip.startTime, true)}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {formatDate(trip.startTime, true)}
+                    </TableCell>
                     <TableCell>
                       <StatusChip value={trip.status} />
                     </TableCell>
+                    <TableCell>{trip.startKm}</TableCell>
+                    <TableCell>{trip.endKm ?? "—"}</TableCell>
                     <TableCell>
                       {trip.totalKm === undefined ? "—" : trip.totalKm + " km"}
+                    </TableCell>
+                    <TableCell>
+                      {trip.gpsDistanceKm === undefined
+                        ? "—"
+                        : trip.gpsDistanceKm + " km"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -352,52 +510,56 @@ export function DigitalTrips() {
         ) : !record ? (
           <LoadingSkeleton />
         ) : (
-          <DetailCard title={record.tripId}>
-            <dl className="detail-grid">
-              {[
-                ["Customer", record.customerNameSnapshot],
-                ["Driver", record.driverNameSnapshot],
-                ["Cab", record.vehicleNumberSnapshot],
-                ["Status", roleLabel(record.status)],
-                ["Started", formatDate(record.startTime, true)],
-                ["Ended", formatDate(record.endTime, true)],
-                ["Start KM", record.startKm],
-                ["End KM", record.endKm],
-                ["Total KM", record.totalKm],
-                [
-                  "Duration (minutes)",
-                  record.durationSeconds === undefined
-                    ? undefined
-                    : Math.round(record.durationSeconds / 60),
-                ],
-                ["Trip type", record.tripType],
-                [
-                  "Start location",
-                  record.startAddress ??
-                    (record.startLocation
-                      ? record.startLocation.latitude +
-                        ", " +
-                        record.startLocation.longitude
-                      : undefined),
-                ],
-                [
-                  "End location",
-                  record.endAddress ??
-                    (record.endLocation
-                      ? record.endLocation.latitude +
-                        ", " +
-                        record.endLocation.longitude
-                      : undefined),
-                ],
-                ["Remarks", record.remarks ?? record.startRemarks],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value ?? "—"}</dd>
-                </div>
-              ))}
-            </dl>
-          </DetailCard>
+          <>
+            <TripRouteMap key={record.id} trip={record} />
+            <DetailCard title={record.tripId}>
+              <dl className="detail-grid">
+                {[
+                  ["Customer", record.customerNameSnapshot],
+                  ["Driver", record.driverNameSnapshot],
+                  ["Cab", record.vehicleNumberSnapshot],
+                  ["Status", roleLabel(record.status)],
+                  ["Started", formatDate(record.startTime, true)],
+                  ["Ended", formatDate(record.endTime, true)],
+                  ["Start KM", record.startKm],
+                  ["End KM", record.endKm],
+                  ["Total KM", record.totalKm],
+                  ["GPS distance (straight-line, km)", record.gpsDistanceKm],
+                  [
+                    "Duration (minutes)",
+                    record.durationSeconds === undefined
+                      ? undefined
+                      : Math.round(record.durationSeconds / 60),
+                  ],
+                  ["Trip type", record.tripType],
+                  [
+                    "Start location",
+                    record.startAddress ??
+                      (record.startLocation
+                        ? record.startLocation.latitude +
+                          ", " +
+                          record.startLocation.longitude
+                        : undefined),
+                  ],
+                  [
+                    "End location",
+                    record.endAddress ??
+                      (record.endLocation
+                        ? record.endLocation.latitude +
+                          ", " +
+                          record.endLocation.longitude
+                        : undefined),
+                  ],
+                  ["Remarks", record.remarks ?? record.startRemarks],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value ?? "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </DetailCard>
+          </>
         )}
       </Drawer>
     </>

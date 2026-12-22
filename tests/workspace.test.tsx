@@ -19,6 +19,11 @@ import type { Account } from "../src/api/types";
 import { ConfirmDialog } from "../src/ui/common";
 import { navigation } from "../src/ui/Shell";
 import { theme } from "../src/ui/theme";
+import { downloadTripsExcel } from "../src/features/trips/trip-export";
+
+vi.mock("../src/features/trips/trip-export", () => ({
+  downloadTripsExcel: vi.fn(async () => undefined),
+}));
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -340,6 +345,87 @@ describe("fleet pages and API", () => {
         path(req).endsWith("/trips/conflicts"),
       ),
     ).toBe(false);
+  });
+  it("allows clearing dates and trip status together", async () => {
+    app("/trips?from=2026-12-21&to=2026-12-21", administrator);
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Cancelled trips" }),
+    );
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([request]) => {
+          const url = new URL(request.url);
+          return (
+            url.pathname.endsWith("/trips") &&
+            url.searchParams.get("status") === "CANCELLED"
+          );
+        }),
+      ).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(
+      screen.getByRole("tab", { name: "All trips", selected: true }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([request]) => {
+          const url = new URL(request.url);
+          return (
+            url.pathname.endsWith("/trips") &&
+            !url.searchParams.has("from") &&
+            !url.searchParams.has("to") &&
+            !url.searchParams.has("status")
+          );
+        }),
+      ).toBe(true),
+    );
+  });
+  it("exports every filtered trip page and displays odometer and GPS distances", async () => {
+    const first = {
+      id: "trip1",
+      tripId: "TRP-FIRST",
+      driverNameSnapshot: "Test Driver",
+      vehicleNumberSnapshot: "TN01AB1234",
+      customerNameSnapshot: "Test customer",
+      startTime: "2026-12-21T12:00:00Z",
+      status: "COMPLETED",
+      startKm: 100,
+      endKm: 113,
+      totalKm: 13,
+      gpsDistanceKm: 9.4,
+    };
+    const second = { ...first, id: "trip2", tripId: "TRP-SECOND" };
+    fetchMock.mockImplementation(async (request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/trips")) {
+        expect(url.searchParams.get("from")).toBe("2026-12-21");
+        return url.searchParams.has("cursor")
+          ? ok({ items: [second], nextCursor: null })
+          : ok({ items: [first], nextCursor: "next-cursor" });
+      }
+      if (url.pathname.endsWith("/trips/summary"))
+        return ok({ totalTrips: 2, totalKm: 26 });
+      return ok({ items: [], nextCursor: null });
+    });
+    app("/trips?from=2026-12-21", administrator);
+    expect(await screen.findByText("TRP-FIRST")).toBeTruthy();
+    expect(screen.getByText("100")).toBeTruthy();
+    expect(screen.getByText("113")).toBeTruthy();
+    expect(screen.getByText("9.4 km")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
+    await waitFor(() =>
+      expect(downloadTripsExcel).toHaveBeenCalledWith([first, second]),
+    );
+    const exportRequests = fetchMock.mock.calls
+      .map(([request]) => new URL(request.url))
+      .filter(
+        (url) =>
+          url.pathname.endsWith("/trips") &&
+          url.searchParams.get("limit") === "100",
+      );
+    expect(exportRequests.map((url) => url.searchParams.get("cursor"))).toEqual(
+      [null, "next-cursor"],
+    );
   });
   it.each([
     ["managers", "Managers", "New manager"],
